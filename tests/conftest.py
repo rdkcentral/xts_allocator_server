@@ -22,16 +22,23 @@
 
 """Pytest configuration and fixtures for test suite."""
 
-import pytest
 import os
-from models import Base, engine, SessionLocal, Device, Rack, Server, TestExecution, AllocationHistory, AuditLog
-from app import app as sanic_app
-from auth import generate_token, ROLE_ENGINEER, ROLE_ADMIN, ROLE_READONLY
-from rate_limiter import get_rate_limiter
 
-# Ensure tests always use test database
+# Test mode and the test database must be set before config, models or
+# app are imported: they read them once, and the cleanup below deletes
+# every row of whatever database they chose.
 os.environ['XTS_MODE'] = 'test'
+os.environ['DB_TYPE'] = 'sqlite'
 os.environ['SQLITE_DB_PATH'] = 'xts_allocator_test.db'
+
+import pytest  # noqa: E402
+from models import Base, engine, SessionLocal, Device, Rack, Server, TestExecution, AllocationHistory, AuditLog  # noqa: E402
+from app import app as sanic_app  # noqa: E402
+from auth import generate_token, ROLE_ENGINEER, ROLE_ADMIN, ROLE_READONLY  # noqa: E402
+from rate_limiter import get_rate_limiter  # noqa: E402
+
+if not str(engine.url).endswith("xts_allocator_test.db"):
+    raise RuntimeError(f"Tests refuse to run against {engine.url}: not the test database")
 
 # Create all tables once at the start of the test session
 @pytest.fixture(scope="session", autouse=True)

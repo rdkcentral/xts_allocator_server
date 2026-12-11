@@ -22,7 +22,8 @@
 # * Alembic 1.13.1 generic template (alembic/templates/generic/env.py),
 # * Copyright 2009-2023 Michael Bayer, MIT License (see NOTICE).
 # *
-# * Project changes: model and config imports, database URL override.
+# * Project changes: model and config imports, database URL override,
+# * a caller-supplied connection, and batch mode for SQLite.
 #****************************************************************************
 
 from logging.config import fileConfig
@@ -45,8 +46,12 @@ config = context.config
 
 # Override sqlalchemy.url from our config
 # This allows environment-based database configuration
-database_url = app_config.get_database_url(echo=False)
-config.set_main_option("sqlalchemy.url", database_url)
+# The app's database, unless the caller (a test) passes a connection.
+# ConfigParser treats % as interpolation, so a URL-encoded password
+# (%40 and so on) must be escaped.
+if "connection" not in config.attributes:
+    database_url = app_config.get_database_url(echo=False)
+    config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
@@ -94,6 +99,14 @@ def run_migrations_online() -> None:
     and associate a connection with the context.
 
     """
+    connection = config.attributes.get("connection")
+    if connection is not None:
+        context.configure(connection=connection, target_metadata=target_metadata,
+                          render_as_batch=True)
+        with context.begin_transaction():
+            context.run_migrations()
+        return
+
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
@@ -102,7 +115,8 @@ def run_migrations_online() -> None:
 
     with connectable.connect() as connection:
         context.configure(
-            connection=connection, target_metadata=target_metadata
+            connection=connection, target_metadata=target_metadata,
+            render_as_batch=True,
         )
 
         with context.begin_transaction():

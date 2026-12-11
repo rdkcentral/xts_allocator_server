@@ -28,7 +28,7 @@ import yaml
 class TestConfigExport:
     """Test configuration export functionality."""
     
-    def test_export_raft_config(self, test_client, sample_devices, auth_headers_engineer):
+    def test_export_raft_config(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test exporting allocator-optimized raft config."""
         # Allocate a device first
         test_client.post(
@@ -37,7 +37,7 @@ class TestConfigExport:
                 "user": {"email": "test@example.com"},
                 "slot": {"id": sample_devices[0].id}
             },
-            headers=auth_headers_engineer
+            headers=as_user("test@example.com")
         )
         
         # Export config
@@ -56,7 +56,7 @@ class TestConfigExport:
         assert len(config["allocations"]) == 1
         assert config["allocations"][0]["allocation_id"] == sample_devices[0].id
     
-    def test_export_python_raft_config(self, test_client, sample_devices, auth_headers_engineer):
+    def test_export_python_raft_config(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test exporting python_raft-compatible config."""
         # Allocate a device
         test_client.post(
@@ -65,7 +65,7 @@ class TestConfigExport:
                 "user": {"email": "test@example.com"},
                 "slot": {"id": sample_devices[0].id}
             },
-            headers=auth_headers_engineer
+            headers=as_user("test@example.com")
         )
         
         # Export config
@@ -82,7 +82,7 @@ class TestConfigExport:
         assert config["rack_config"]["version"] == "1.0"
         assert len(config["device_config"]["devices"]) == 1
     
-    def test_export_filter_by_email(self, test_client, sample_devices, auth_headers_engineer):
+    def test_export_filter_by_email(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test exporting config filtered by owner email."""
         # Allocate devices to different users
         test_client.post(
@@ -91,7 +91,7 @@ class TestConfigExport:
                 "user": {"email": "user1@example.com"},
                 "slot": {"id": sample_devices[0].id}
             },
-            headers=auth_headers_engineer
+            headers=as_user("user1@example.com")
         )
         test_client.post(
             "/allocate_slot",
@@ -99,7 +99,7 @@ class TestConfigExport:
                 "user": {"email": "user2@example.com"},
                 "slot": {"id": sample_devices[1].id}
             },
-            headers=auth_headers_engineer
+            headers=as_user("user2@example.com")
         )
         
         # Export for user1 only
@@ -128,7 +128,7 @@ class TestConfigExport:
         assert response.status == 404
         assert "No allocated devices found" in response.json["error"]
 
-    def test_export_python_raft_device_profile(self, test_client, sample_devices, auth_headers_engineer):
+    def test_export_python_raft_device_profile(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test exporting platform-centric python_raft device profile."""
         test_client.post(
             "/allocate_slot",
@@ -136,7 +136,7 @@ class TestConfigExport:
                 "user": {"email": "test@example.com"},
                 "slot": {"id": sample_devices[0].id}
             },
-            headers=auth_headers_engineer
+            headers=as_user("test@example.com")
         )
 
         request, response = test_client.get(
@@ -154,7 +154,7 @@ class TestConfigExport:
         platform_key = config["deviceConfig"]["devices"][cpe_key]["platform_profile"]
         assert platform_key in config["deviceConfig"]["platformProfiles"]
 
-    def test_export_python_raft_rack_config(self, test_client, sample_devices, auth_headers_engineer):
+    def test_export_python_raft_rack_config(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test exporting rack/slot config with includes and global settings."""
         test_client.post(
             "/allocate_slot",
@@ -162,7 +162,7 @@ class TestConfigExport:
                 "user": {"email": "test@example.com"},
                 "slot": {"id": sample_devices[0].id}
             },
-            headers=auth_headers_engineer
+            headers=as_user("test@example.com")
         )
 
         request, response = test_client.get(

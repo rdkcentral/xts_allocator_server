@@ -57,7 +57,7 @@ class TestStateTransitionsViaAPI:
         assert resp.status == 200
         assert resp.json["new_state"] == end_state
 
-    def test_allocated_to_maintenance(self, test_client, sample_devices, auth_headers_admin, auth_headers_engineer):
+    def test_allocated_to_maintenance(self, test_client, sample_devices, auth_headers_admin, auth_headers_engineer, as_user):
         """Admin can force allocated device to maintenance."""
         device = sample_devices[0]
 
@@ -65,26 +65,26 @@ class TestStateTransitionsViaAPI:
         test_client.post("/allocate_slot", json={
             "user": {"email": "user@example.com"},
             "slot": {"id": device.id}
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("user@example.com"))
 
         resp = self._set_device_state(test_client, device.id, "maintenance", auth_headers_admin)
         assert resp.status == 200
         assert resp.json["new_state"] == "maintenance"
 
-    def test_allocated_to_offline(self, test_client, sample_devices, auth_headers_admin, auth_headers_engineer):
+    def test_allocated_to_offline(self, test_client, sample_devices, auth_headers_admin, auth_headers_engineer, as_user):
         """Admin can force allocated device offline."""
         device = sample_devices[0]
 
         test_client.post("/allocate_slot", json={
             "user": {"email": "user@example.com"},
             "slot": {"id": device.id}
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("user@example.com"))
 
         resp = self._set_device_state(test_client, device.id, "offline", auth_headers_admin)
         assert resp.status == 200
         assert resp.json["new_state"] == "offline"
 
-    def test_resetting_to_free(self, test_client, sample_devices, auth_headers_admin, auth_headers_engineer):
+    def test_resetting_to_free(self, test_client, sample_devices, auth_headers_admin, auth_headers_engineer, as_user):
         """Resetting device can be moved back to free."""
         device = sample_devices[0]
 
@@ -92,21 +92,21 @@ class TestStateTransitionsViaAPI:
         test_client.post("/allocate_slot", json={
             "user": {"email": "user@example.com"},
             "slot": {"id": device.id}
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("user@example.com"))
         self._set_device_state(test_client, device.id, "resetting", auth_headers_admin)
 
         resp = self._set_device_state(test_client, device.id, "free", auth_headers_admin)
         assert resp.status == 200
         assert resp.json["new_state"] == "free"
 
-    def test_resetting_to_maintenance(self, test_client, sample_devices, auth_headers_admin, auth_headers_engineer):
+    def test_resetting_to_maintenance(self, test_client, sample_devices, auth_headers_admin, auth_headers_engineer, as_user):
         """Resetting device can be put into maintenance."""
         device = sample_devices[0]
 
         test_client.post("/allocate_slot", json={
             "user": {"email": "user@example.com"},
             "slot": {"id": device.id}
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("user@example.com"))
         self._set_device_state(test_client, device.id, "resetting", auth_headers_admin)
 
         resp = self._set_device_state(test_client, device.id, "maintenance", auth_headers_admin)

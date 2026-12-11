@@ -153,23 +153,24 @@ class Config:
 
 
 class DevelopmentConfig(Config):
-    """Development configuration."""
+    """Development configuration. DB_TYPE still follows the environment."""
     DEBUG = True
-    DB_TYPE = "sqlite"
 
 
 class ProductionConfig(Config):
     """Production configuration."""
     DEBUG = False
-    DB_TYPE = "postgresql"
+    DB_TYPE = os.environ.get("DB_TYPE", "postgresql")
     CORS_ORIGINS = os.environ.get("CORS_ORIGINS", "https://xts-allocator.example.com").split(",")
 
 
 class TestingConfig(Config):
-    """Testing configuration."""
+    """Testing configuration: always a SQLite file of its own, never the
+    development database. (":memory:" gave each connection its own empty
+    database.)"""
     DEBUG = True
     DB_TYPE = "sqlite"
-    SQLITE_DB_PATH = ":memory:"  # In-memory database for tests
+    SQLITE_DB_PATH = os.environ.get("SQLITE_DB_PATH", Config.TEST_DB_PATH)
 
 
 def get_config():

@@ -27,7 +27,7 @@
 class TestAllocationHistory:
     """Test allocation history functionality."""
     
-    def test_history_created_on_allocation(self, test_client, sample_devices, auth_headers_engineer):
+    def test_history_created_on_allocation(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test that history record is created on allocation."""
         request, response = test_client.post(
             "/allocate_slot",
@@ -40,7 +40,7 @@ class TestAllocationHistory:
                 "slot": {"id": sample_devices[0].id},
                 "duration": "1h"
             },
-            headers=auth_headers_engineer
+            headers=as_user("test@example.com")
         )
         
         assert response.status == 200
@@ -59,7 +59,7 @@ class TestAllocationHistory:
         assert history[0]["is_active"] is True
         assert history[0]["duration_requested"] == 60
     
-    def test_history_closed_on_deallocation(self, test_client, sample_devices, auth_headers_engineer):
+    def test_history_closed_on_deallocation(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test that history record is closed on deallocation."""
         # Allocate
         test_client.post(
@@ -68,7 +68,7 @@ class TestAllocationHistory:
                 "user": {"email": "test@example.com"},
                 "slot": {"id": sample_devices[0].id}
             },
-            headers=auth_headers_engineer
+            headers=as_user("test@example.com")
         )
         
         # Deallocate
@@ -78,7 +78,7 @@ class TestAllocationHistory:
                 "user": {"email": "test@example.com"},
                 "slot": {"id": sample_devices[0].id}
             },
-            headers=auth_headers_engineer
+            headers=as_user("test@example.com")
         )
         
         # Check history
@@ -93,7 +93,7 @@ class TestAllocationHistory:
         assert history[0]["end_time"] is not None
         assert history[0]["duration_actual"] is not None
     
-    def test_history_filter_by_email(self, test_client, sample_devices, auth_headers_engineer):
+    def test_history_filter_by_email(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test filtering history by email."""
         # Create allocations with different users
         test_client.post(
@@ -102,7 +102,7 @@ class TestAllocationHistory:
                 "user": {"email": "user1@example.com"},
                 "slot": {"id": sample_devices[0].id}
             },
-            headers=auth_headers_engineer
+            headers=as_user("user1@example.com")
         )
         test_client.post(
             "/deallocate_slot",
@@ -110,7 +110,7 @@ class TestAllocationHistory:
                 "user": {"email": "user1@example.com"},
                 "slot": {"id": sample_devices[0].id}
             },
-            headers=auth_headers_engineer
+            headers=as_user("user1@example.com")
         )
         
         test_client.post(
@@ -119,7 +119,7 @@ class TestAllocationHistory:
                 "user": {"email": "user2@example.com"},
                 "slot": {"id": sample_devices[1].id}
             },
-            headers=auth_headers_engineer
+            headers=as_user("user2@example.com")
         )
         
         # Filter by user1
@@ -132,7 +132,7 @@ class TestAllocationHistory:
         assert len(history) == 1
         assert history[0]["email"] == "user1@example.com"
     
-    def test_history_limit(self, test_client, sample_devices, auth_headers_engineer):
+    def test_history_limit(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test history result limiting."""
         # Create multiple allocations
         for i in range(5):
@@ -142,7 +142,7 @@ class TestAllocationHistory:
                     "user": {"email": f"user{i}@example.com"},
                     "slot": {"id": sample_devices[0].id}
                 },
-                headers=auth_headers_engineer
+                headers=as_user(f"user{i}@example.com")
             )
             test_client.post(
                 "/deallocate_slot",
@@ -150,7 +150,7 @@ class TestAllocationHistory:
                     "user": {"email": f"user{i}@example.com"},
                     "slot": {"id": sample_devices[0].id}
                 },
-                headers=auth_headers_engineer
+                headers=as_user(f"user{i}@example.com")
             )
         
         # Request with limit

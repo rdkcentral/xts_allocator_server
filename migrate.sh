@@ -49,7 +49,6 @@ RED='\033[0;31m'
 YELLOW='\033[1;33m'
 NC='\033[0m'
 
-DB_FILE="xts_allocator.db"
 COMMAND="${1:-upgrade}"
 
 # Activate venv
@@ -60,6 +59,12 @@ else
     exit 1
 fi
 
+# The database the server would use (XTS_MODE, DB_TYPE, SQLITE_DB_PATH),
+# never a fixed file name: in test mode that was the development database.
+DB_TYPE="$(python3 -c 'from config import config; print(config.DB_TYPE)')"
+DB_FILE="$(python3 -c 'from config import config; print(config.SQLITE_DB_PATH if config.DB_TYPE == "sqlite" else "")')"
+echo -e "${GREEN}Database: ${DB_TYPE}${DB_FILE:+ ($DB_FILE)}${NC}"
+
 # Check for alembic
 if ! python3 -c "import alembic" 2>/dev/null; then
     echo -e "${YELLOW}Installing alembic...${NC}"
@@ -69,7 +74,7 @@ fi
 case "$COMMAND" in
     upgrade)
         echo -e "${GREEN}Upgrading database to latest version...${NC}"
-        if [ ! -f "$DB_FILE" ]; then
+        if [ "$DB_TYPE" = "sqlite" ] && [ ! -f "$DB_FILE" ]; then
             echo -e "${YELLOW}Database not found, creating fresh database with current schema...${NC}"
             python database_setup.py
             if [ $? -eq 0 ]; then
@@ -121,7 +126,11 @@ case "$COMMAND" in
         ;;
     
     reset)
-        echo -e "${RED}WARNING: This will delete the database and recreate it!${NC}"
+        if [ "$DB_TYPE" != "sqlite" ]; then
+            echo -e "${RED}reset only deletes SQLite files; for ${DB_TYPE} use: alembic downgrade base && alembic upgrade head${NC}"
+            exit 1
+        fi
+        echo -e "${RED}WARNING: This will delete ${DB_FILE} and recreate it!${NC}"
         read -p "Are you sure? (yes/no): " -r
         if [[ $REPLY == "yes" ]]; then
             echo -e "${YELLOW}Removing database...${NC}"

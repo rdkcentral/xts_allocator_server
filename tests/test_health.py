@@ -39,7 +39,7 @@ class TestHealth:
         assert "timestamp" in data
         assert "version" in data
     
-    def test_metrics_endpoint(self, test_client, sample_devices, auth_headers_engineer):
+    def test_metrics_endpoint(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test metrics endpoint provides correct data."""
         # Allocate some devices
         test_client.post(
@@ -48,7 +48,7 @@ class TestHealth:
                 "user": {"email": "user@example.com"},
                 "slot": {"id": sample_devices[0].id}
             },
-            headers=auth_headers_engineer
+            headers=as_user("user@example.com")
         )
         
         request, response = test_client.get("/metrics")
@@ -73,7 +73,7 @@ class TestHealth:
         assert "avg_duration_minutes" in allocations
         assert allocations["active"] >= 1  # At least one active
     
-    def test_metrics_prometheus_format(self, test_client, sample_devices, auth_headers_engineer):
+    def test_metrics_prometheus_format(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test Prometheus metrics format endpoint."""
         # Allocate a device
         test_client.post(
@@ -82,7 +82,7 @@ class TestHealth:
                 "user": {"email": "user@example.com"},
                 "slot": {"id": sample_devices[0].id}
             },
-            headers=auth_headers_engineer
+            headers=as_user("user@example.com")
         )
         
         # Request Prometheus format
