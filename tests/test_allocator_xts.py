@@ -243,10 +243,11 @@ class TestRepoLinks:
     def test_repo_url_present_in_manual(self, xts_data):
         """Manual command block should define REPO_URL."""
         manual_cmd = xts_data["manual"]["command"]
-        assert "REPO_URL=" in manual_cmd, "REPO_URL variable not found in manual command"
-        assert "https://github.com/rdkcentral/xts_allocator_server" in manual_cmd, (
-            "Canonical rdkcentral GitHub URL not found in manual command"
-        )
+        m = re.search(r'^\s*REPO_URL="([^"]+)"', manual_cmd, re.MULTILINE)
+        assert m, "REPO_URL variable not found in manual command"
+        assert m.group(1) == (
+            "https://github.com/rdkcentral/xts_allocator_server/blob/develop"
+        ), f"REPO_URL is not the canonical rdkcentral URL: {m.group(1)}"
 
 
 class TestLegacyCommandRegression:
