@@ -33,6 +33,32 @@ Architecture, key flows, commands, and what is planned
 
 ---
 
+# What is it?
+
+- The XTS allocator books test devices: which box is free, who has it, until when
+- One HTTP service and one database; people reach it through `xts allocator`
+- Leases expire and hung tests are caught, so boxes don't sit idle
+- AI agents are next: planned in #37 to #42
+
+<!--
+One line to remember: the allocator is the booking system for test devices. It doesn't run tests; it decides who may use which box.
+-->
+
+---
+
+# The big picture of testing
+
+![w:1150](../diagrams/big-picture.svg)
+
+- Highlighted: the allocator, which books the device every test runs on
+- Dashed: planned, with its ticket
+
+<!--
+Every test needs a device, and the highlighted box is how one gets booked and given back. The rest of this talk opens it up.
+-->
+
+---
+
 <!-- _class: diagram -->
 
 # Context
