@@ -1,12 +1,14 @@
-from models import SessionLocal, Device, Rack
+from models import SessionLocal, Device, Rack, AllocationHistory, TestExecution
 
 def populate_database():
     session = SessionLocal()
     try:
-        # Clear existing data for a clean start
+        # Clear existing data for a clean start; nothing is committed until
+        # the new inventory is in, so a failure leaves the old one intact.
+        session.query(TestExecution).delete()
+        session.query(AllocationHistory).delete()
         session.query(Device).delete()
         session.query(Rack).delete()
-        session.commit()
 
         # Add sample racks first
         racks = [
@@ -15,13 +17,13 @@ def populate_database():
             Rack(name="Rack3", location="Lab C", building="Building 2"),
         ]
         session.add_all(racks)
-        session.commit()
+        session.flush()  # assign ids; sequences are not reset by DELETE
 
         # Add sample devices
         devices = [
-            Device(rack_id=1, slot_name="Slot1", description="Device in Rack1", tags="network,router", platform="Cisco", state="free"),
-            Device(rack_id=2, slot_name="Slot2", description="Device in Rack2", tags="storage,backup", platform="Dell", state="free"),
-            Device(rack_id=3, slot_name="Slot3", description="Test device", tags="test,lab", platform="HP", state="free"),
+            Device(rack_id=racks[0].id, slot_name="Slot1", description="Device in Rack1", tags="network,router", platform="Cisco", state="free"),
+            Device(rack_id=racks[1].id, slot_name="Slot2", description="Device in Rack2", tags="storage,backup", platform="Dell", state="free"),
+            Device(rack_id=racks[2].id, slot_name="Slot3", description="Test device", tags="test,lab", platform="HP", state="free"),
         ]
         session.add_all(devices)
         session.commit()

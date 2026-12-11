@@ -45,7 +45,8 @@ log_error() {
 }
 
 # Find process using port 5000
-PID=$(lsof -ti:5000 2>/dev/null)
+# Only the listening socket: client connections to :5000 are other processes.
+PID=$(lsof -t -iTCP:5000 -sTCP:LISTEN 2>/dev/null | head -n 1)
 
 if [ -z "$PID" ]; then
     log_warn "No server process found on port 5000"

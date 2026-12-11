@@ -66,8 +66,8 @@ setup_dev_repos() {
     # Clone xts_core if not present
     if [ ! -d "${SCRIPT_DIR}/3rdParty/xts_core" ]; then
         log_info "Cloning xts_core repository..."
-        git clone git@github.com:rdkcentral/xts_core.git "${SCRIPT_DIR}/3rdParty/xts_core"
-        if [ $? -ne 0 ]; then
+        # Each clone is the if condition, so set -e cannot stop before the HTTPS fallback.
+        if ! git clone git@github.com:rdkcentral/xts_core.git "${SCRIPT_DIR}/3rdParty/xts_core"; then
             log_warn "Failed to clone via SSH, trying HTTPS..."
             git clone https://github.com/rdkcentral/xts_core.git "${SCRIPT_DIR}/3rdParty/xts_core"
         fi
@@ -79,8 +79,8 @@ setup_dev_repos() {
     # Clone yaml_runner if not present
     if [ ! -d "${SCRIPT_DIR}/3rdParty/yaml_runner" ]; then
         log_info "Cloning yaml_runner repository..."
-        git clone git@github.com:rdkcentral/yaml_runner.git "${SCRIPT_DIR}/3rdParty/yaml_runner"
-        if [ $? -ne 0 ]; then
+        # Each clone is the if condition, so set -e cannot stop before the HTTPS fallback.
+        if ! git clone git@github.com:rdkcentral/yaml_runner.git "${SCRIPT_DIR}/3rdParty/yaml_runner"; then
             log_warn "Failed to clone via SSH, trying HTTPS..."
             git clone https://github.com/rdkcentral/yaml_runner.git "${SCRIPT_DIR}/3rdParty/yaml_runner"
         fi
@@ -109,14 +109,12 @@ setup_venv() {
     source "${VENV_DIR}/bin/activate"
     
     # Check if dependencies need installing
-    if ! python -c "import sanic" 2>/dev/null; then
-        log_info "Installing dependencies from requirements.txt..."
-        pip install --upgrade pip -q
-        pip install -r "${SCRIPT_DIR}/requirements.txt" -q
-        log_info "Dependencies installed"
-    else
-        log_info "Dependencies already installed"
-    fi
+    # Always sync: an environment from an older version may have sanic
+    # but lack newer requirements such as jwt or httpx.
+    log_info "Syncing dependencies from requirements.txt..."
+    pip install --upgrade pip -q
+    pip install -r "${SCRIPT_DIR}/requirements.txt" -q
+    log_info "Dependencies installed"
 }
 
 # Initialize database if it doesn't exist
@@ -135,7 +133,7 @@ setup_database() {
         read -p "Do you want to populate with test data? (y/N): " -n 1 -r
         echo
         if [[ $REPLY =~ ^[Yy]$ ]]; then
-            python "${SCRIPT_DIR}/test/populate_database.py"
+            PYTHONPATH="${SCRIPT_DIR}${PYTHONPATH:+:$PYTHONPATH}" python "${SCRIPT_DIR}/test/populate_database.py"
             log_info "Test data populated"
         fi
     else

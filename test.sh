@@ -89,38 +89,38 @@ if ! python3 -c "import pytest" 2>/dev/null; then
 fi
 
 # Build pytest arguments
-PYTEST_ARGS="-v --tb=short"
+PYTEST_ARGS=(-v --tb=short)  # an array keeps each argument whole
 TEST_PATH="tests/"
 
 # Parse arguments
 while [[ $# -gt 0 ]]; do
     case $1 in
         -v|--verbose)
-            PYTEST_ARGS="$PYTEST_ARGS -vv"
+            PYTEST_ARGS+=(-vv)
             shift
             ;;
         -k)
-            PYTEST_ARGS="$PYTEST_ARGS -k $2"
+            PYTEST_ARGS+=(-k "$2")
             shift 2
             ;;
         -x|--exitfirst)
-            PYTEST_ARGS="$PYTEST_ARGS -x"
+            PYTEST_ARGS+=(-x)
             shift
             ;;
         -s|--capture=no)
-            PYTEST_ARGS="$PYTEST_ARGS -s"
+            PYTEST_ARGS+=(-s)
             shift
             ;;
         --lf)
-            PYTEST_ARGS="$PYTEST_ARGS --lf"
+            PYTEST_ARGS+=(--lf)
             shift
             ;;
         --ff)
-            PYTEST_ARGS="$PYTEST_ARGS --ff"
+            PYTEST_ARGS+=(--ff)
             shift
             ;;
         --tb=*)
-            PYTEST_ARGS="$PYTEST_ARGS $1"
+            PYTEST_ARGS+=("$1")
             shift
             ;;
         tests/*|*/test_*.py)
@@ -136,7 +136,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 # Run tests
-echo -e "${YELLOW}Running: pytest $TEST_PATH $PYTEST_ARGS${NC}\n"
-pytest $TEST_PATH $PYTEST_ARGS
+echo -e "${YELLOW}Running: pytest $TEST_PATH ${PYTEST_ARGS[*]}${NC}\n"
+pytest "$TEST_PATH" "${PYTEST_ARGS[@]}"
 
 echo -e "\n${GREEN}✓ Tests completed${NC}"

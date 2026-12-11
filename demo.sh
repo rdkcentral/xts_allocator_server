@@ -39,7 +39,7 @@ echo "1️⃣  AUTHENTICATION SYSTEM"
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 echo ""
 echo "🔐 Login as Engineer..."
-ENGINEER_RESPONSE=$(curl -s -X POST $BASE_URL/auth/login \
+ENGINEER_RESPONSE=$(curl -s -X POST $BASE_URL/login \
   -H "Content-Type: application/json" \
   -d '{"email":"engineer@example.com","password":"engineer123"}')
 ENGINEER_TOKEN=$(echo $ENGINEER_RESPONSE | jq -r '.access_token')
@@ -49,7 +49,7 @@ echo "   Role: $(echo $ENGINEER_RESPONSE | jq -r '.user.role')"
 echo ""
 
 echo "🔐 Login as Admin..."
-ADMIN_RESPONSE=$(curl -s -X POST $BASE_URL/auth/login \
+ADMIN_RESPONSE=$(curl -s -X POST $BASE_URL/login \
   -H "Content-Type: application/json" \
   -d '{"email":"admin@example.com","password":"admin123"}')
 ADMIN_TOKEN=$(echo $ADMIN_RESPONSE | jq -r '.access_token')
