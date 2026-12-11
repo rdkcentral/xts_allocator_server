@@ -28,7 +28,7 @@ shape on the **allocator** side so that:
 
   - The `/allocator.xts` static endpoint keeps serving the command-surface
     file xts_core can dynamically pull (alias-from-URL flow planned in
-    xts_core's XTS_ENHANCEMENT_PLAN).
+    xts_core's plan).
   - POST /allocate_slot keeps returning the fields the allocator
     documents as the canonical response (`slot_id`, `state`, etc.) so a
     breaking change here fails loudly here, not silently downstream.

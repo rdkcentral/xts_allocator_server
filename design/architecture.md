@@ -28,14 +28,13 @@ The XTS allocator is a single Sanic HTTP service backed by SQLite
 devices ("slots") to humans and automation that ask for them, holds
 them for a duration, and tracks what happens during the hold (test
 runs, heartbeats, errors). It is its own service — `xts_core` is one
-of several possible clients. The standalone [bin/allocator](../bin/allocator)
-CLI drives the same REST API directly with zero external dependencies.
+of several possible clients.
 
 ```
                           ┌──────────────────────┐
    any HTTP client ──────►│  xts allocator       │──► SQLite / PostgreSQL
    (curl, xts, RAFT,      │  (Sanic, port 5000)  │
-    bin/allocator,        │                      │──► federated slaves
+    scripts,              │                      │──► federated slaves
     CI runners, …)        │  /allocate_slot      │     (other allocators)
                           │  /deallocate_slot    │
                           │  /list_slots         │
@@ -90,7 +89,7 @@ temporary allocations on a tick.
                                   │             /devices/federated)
                                   │
                                   └── HTTP polling from RAFT / xts_core /
-                                      bin/allocator / curl
+                                      xts / curl        
 ```
 
 ## 3. Data model
@@ -514,11 +513,8 @@ Run:
 ./test.sh -k expiry       # ad-hoc selector
 ```
 
-Or drive a real running instance end-to-end via the standalone CLI:
-```
-bin/allocator smoke       # login → add → allocate → start_test →
-                          # heartbeat → box_status → end → dealloc
-```
+The end-to-end workflow (login, add, allocate, start test, heartbeat,
+box status, end, deallocate) is covered by `tests/test_workflow_e2e.py`.
 
 `smoke` is non-zero exit on the first failure and uses no xts / .xts /
 xts_core code path — it's the "is this allocator actually working?"
@@ -534,7 +530,7 @@ top.
   every device row. See [5-3-common-device-configs](#5-3-common-device-configs).
 - **Async SQLAlchemy sessions.** All routes use sync sessions inside
   async handlers; under heavy concurrent load this blocks the event
-  loop. Fine for current scale; flagged in `TODO.md`.
+  loop. Fine for current scale; flagged for follow-up.
 - **Pagination on `/list_slots` is absent.** Returns the whole fleet.
   At 100+ devices this should grow `limit` / `offset` / stable sort.
 - **OpenAPI spec is 13 of ~42 endpoints.** [openapi_spec.py](../openapi_spec.py)

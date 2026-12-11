@@ -641,7 +641,7 @@ Test plan for the allocator-side work:
 - [ ] `pytest tests/test_export_backwards_compat.py` (new) —
       asserts that `/export/python_raft_config` *without* a schema
       parameter still returns the existing v2 shape byte-for-byte.
-- [ ] `bin/allocator smoke --schema v3` (new flag) — drives the
+- [ ] An end-to-end test with schema v3 — drives the
       full lifecycle including downloading the v3 bundle and
       parsing it as YAML to confirm shape.
 - [ ] End-to-end against a real python_raft (post parser fix):

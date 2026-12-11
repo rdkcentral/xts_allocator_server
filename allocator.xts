@@ -1487,7 +1487,7 @@ help_commands:
       fi
     fi
     if [ -z "$CONFIG_PATH" ] || [ ! -f "$CONFIG_PATH" ]; then
-      for candidate in "./xts_allocator.xts" "./config/xts_allocator.xts"; do
+      for candidate in "./allocator.xts"; do
         if [ -f "$candidate" ]; then
           CONFIG_PATH="$candidate"
           break

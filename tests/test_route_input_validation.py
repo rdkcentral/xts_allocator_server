@@ -20,9 +20,9 @@
 # *
 #****************************************************************************
 
-"""Input-validation tests for routes flagged in TODO.md as lacking coverage.
+"""Input-validation tests for routes that lacked coverage.
 
-Covers the six route files called out by TODO.md (`device_routes`,
+Covers the six route files that lacked coverage (`device_routes`,
 `rack_routes`, `export_routes`, `usage_routes`, `federation_routes`,
 `audit_log_routes`) where validation was either absent or only checked
 "missing required fields." The cases here probe the security-relevant

@@ -15,7 +15,7 @@ The system supports three operational modes:
 ### Check Current Status
 
 ```bash
-bin/db-status
+bin/db-status.sh
 ```
 
 Shows current mode, database location, and statistics.
@@ -24,13 +24,13 @@ Shows current mode, database location, and statistics.
 
 ```bash
 # Switch to test mode
-bin/db-switch test
+bin/db-switch.sh test
 
 # Switch to development mode  
-bin/db-switch development
+bin/db-switch.sh development
 
 # Switch to production mode
-bin/db-switch production
+bin/db-switch.sh production
 ```
 
 **Important:** Restart the server after switching modes:
@@ -42,19 +42,19 @@ bin/db-switch production
 
 ```bash
 # Rebuild test database from scratch
-bin/db-clean test-reset
+bin/db-clean.sh test-reset
 
 # Clear all device registrations
-bin/db-clean clear-devices
+bin/db-clean.sh clear-devices
 
 # Clear allocation history only
-bin/db-clean clear-history
+bin/db-clean.sh clear-history
 
 # Clear test execution records
-bin/db-clean clear-tests
+bin/db-clean.sh clear-tests
 
 # Clear everything (devices, history, tests)
-bin/db-clean clear-all
+bin/db-clean.sh clear-all
 ```
 
 **Safety:** Clean commands only work on test database by default. Use `--force` to override.
@@ -75,10 +75,10 @@ bin/db-clean clear-all
 **Manual control if needed:**
 ```bash
 # 1. Switch to test mode (optional - test.sh does this automatically)
-bin/db-switch test
+bin/db-switch.sh test
 
 # 2. Reset test database to clean state
-bin/db-clean test-reset -f
+bin/db-clean.sh test-reset -f
 
 # 3. Add test devices
 python test/populate_database.py
@@ -90,7 +90,7 @@ python test/populate_database.py
 python test/test_routes.py
 
 # 6. Clean up after tests
-bin/db-clean test-reset -f
+bin/db-clean.sh test-reset -f
 ```
 
 ### Development Workflow
@@ -100,7 +100,7 @@ bin/db-clean test-reset -f
 ./run.sh
 
 # 2. Add your real devices
-python test/add_pi_devices.py
+python test/populate_database.py
 
 # 3. Use the system normally
 # http://localhost:5000/dashboard
@@ -117,7 +117,7 @@ export POSTGRES_PASSWORD=secure-password
 export POSTGRES_DB=xts_allocator
 
 # 2. Switch to production mode
-bin/db-switch production
+bin/db-switch.sh production
 
 # 3. Run migrations
 python database_setup.py
@@ -172,7 +172,7 @@ The script automatically:
 
 ```bash
 # Before each major test run:
-bin/db-clean test-reset -f
+bin/db-clean.sh test-reset -f
 ```
 
 ### 4. Isolate Test Data
@@ -186,17 +186,17 @@ Test database is completely separate from production:
 
 ```bash
 # Skip confirmation prompts in scripts:
-bin/db-clean clear-all --force
+bin/db-clean.sh clear-all --force
 ```
 
 ## Database Scripts Reference
 
-### bin/db-status
+### bin/db-status.sh
 Shows current database configuration and statistics.
 
 **Usage:**
 ```bash
-bin/db-status
+bin/db-status.sh
 ```
 
 **Output:**
@@ -206,12 +206,12 @@ bin/db-status
 - Allocation and test statistics
 - Server status
 
-### bin/db-switch
+### bin/db-switch.sh
 Switches between database modes.
 
 **Usage:**
 ```bash
-bin/db-switch <mode>
+bin/db-switch.sh <mode>
 ```
 
 **Modes:**
@@ -221,12 +221,12 @@ bin/db-switch <mode>
 
 **Note:** Requires server restart to take effect.
 
-### bin/db-clean
+### bin/db-clean.sh
 Cleans or resets database (test mode only by default).
 
 **Usage:**
 ```bash
-bin/db-clean <action> [options]
+bin/db-clean.sh <action> [options]
 ```
 
 **Actions:**
@@ -243,10 +243,10 @@ bin/db-clean <action> [options]
 **Examples:**
 ```bash
 # Safe: Only works on test database
-bin/db-clean clear-devices
+bin/db-clean.sh clear-devices
 
 # Force: Works on current database
-bin/db-clean clear-devices --force
+bin/db-clean.sh clear-devices --force
 ```
 
 ## Safety Features
@@ -256,16 +256,16 @@ bin/db-clean clear-devices --force
 Clean commands verify you're in test mode:
 
 ```bash
-$ bin/db-clean clear-devices
+$ bin/db-clean.sh clear-devices
 Error: Not in TEST mode!
 Current database: xts_allocator.db
 
 To clean test database:
   export XTS_MODE=test
-  bin/db-clean clear-devices
+  bin/db-clean.sh clear-devices
 
 Or use force flag to clean current database:
-  bin/db-clean clear-devices --force
+  bin/db-clean.sh clear-devices --force
 ```
 
 ### Confirmation Prompts
@@ -273,7 +273,7 @@ Or use force flag to clean current database:
 All destructive operations require confirmation:
 
 ```bash
-$ bin/db-clean test-reset
+$ bin/db-clean.sh test-reset
 ⚠  This will DELETE and rebuild xts_allocator_test.db
 Continue? [y/N]
 ```
@@ -348,20 +348,20 @@ Database mode changes require server restart.
 
 You're trying to clean production data. Either:
 
-1. Switch to test mode: `bin/db-switch test`
-2. Use force flag: `bin/db-clean <action> --force`
+1. Switch to test mode: `bin/db-switch.sh test`
+2. Use force flag: `bin/db-clean.sh <action> --force`
 
 ### Database File Not Found
 
 ```bash
-bin/db-clean test-reset  # Rebuild database
+bin/db-clean.sh test-reset  # Rebuild database
 ```
 
 ### Wrong Database in Use
 
 ```bash
-bin/db-status  # Check current configuration
-bin/db-switch test  # Switch to correct mode
+bin/db-status.sh  # Check current configuration
+bin/db-switch.sh test  # Switch to correct mode
 ./stop.sh && ./run.sh  # Restart server
 ```
 
@@ -373,7 +373,7 @@ bin/db-switch test  # Switch to correct mode
 # .gitlab-ci.yml or .github/workflows/test.yml
 test:
   script:
-    - bin/db-clean test-reset -f
+    - bin/db-clean.sh test-reset -f
     - python test/populate_database.py
     - ./test.sh  # Automatically uses test database
     - python test/test_routes.py
@@ -389,8 +389,8 @@ test:
 ./test.sh
 
 # Or test with fresh database
-bin/db-clean test-reset
-python test/add_pi_devices.py
+bin/db-clean.sh test-reset
+python test/populate_database.py
 ./test.sh
 ```
 
@@ -398,14 +398,14 @@ python test/add_pi_devices.py
 
 ```bash
 # Check production status
-bin/db-status
+bin/db-status.sh
 
 # Never clean production directly!
 # Instead, use test mode for validation:
-bin/db-switch test
-bin/db-clean test-reset
+bin/db-switch.sh test
+bin/db-clean.sh test-reset
 # Test migrations/changes
-bin/db-switch production
+bin/db-switch.sh production
 ```
 
 ## Migration from Old Setup
@@ -414,11 +414,11 @@ If you have existing `xts_allocator.db`:
 
 ```bash
 # 1. Your existing DB becomes development DB (no change)
-bin/db-status  # Verify
+bin/db-status.sh  # Verify
 
 # 2. Create separate test DB
-bin/db-switch test
-bin/db-clean test-reset
+bin/db-switch.sh test
+bin/db-clean.sh test-reset
 
 # 3. Update test scripts to use test-safe.sh
 ./test-safe.sh  # Instead of ./test.sh
@@ -439,7 +439,7 @@ All API endpoints work identically regardless of database mode. The mode only af
 - Just use `./test.sh` for running tests (automatic!)
 - Just use `./run.sh` for development (automatic!)
 - Reset test DB before major test runs
-- Check mode with `bin/db-status` if unsure
+- Check mode with `bin/db-status.sh` if unsure
 - Use force flag in CI/CD scripts
 
 ❌ **DON'T:**

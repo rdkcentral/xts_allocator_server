@@ -159,9 +159,9 @@ Server runs on `http://0.0.0.0:5000`
 ├── audit_log.py        # Security event logging
 ├── requirements.txt    # Python dependencies
 ├── bin/                # Database management utilities
-│   ├── db-status       # Show database configuration
-│   ├── db-switch       # Switch between test/production
-│   └── db-clean        # Clean/reset test database
+│   ├── db-status.sh       # Show database configuration
+│   ├── db-switch.sh       # Switch between test/production
+│   └── db-clean.sh        # Clean/reset test database
 ├── routes/             # API route blueprints (10 blueprints)
 │   ├── allocation_routes.py    # Allocate/deallocate
 │   ├── device_routes.py        # Device CRUD
@@ -172,9 +172,6 @@ Server runs on `http://0.0.0.0:5000`
 ├── templates/          # HTML templates
 │   └── dashboard.html
 ├── test/               # Test scripts and utilities
-│   ├── add_pi_devices.py
-│   ├── demo_pi_simple.py
-│   ├── demo_db_management.sh
 │   └── populate_database.py
 ├── tests/              # pytest test suite (15 test modules)
 └── docs/               # Documentation
@@ -193,16 +190,16 @@ The system supports **separate test and production databases** for safe testing 
 
 ```bash
 # Check current database status
-bin/db-status
+bin/db-status.sh
 
 # Switch to test mode (safe for experiments)
-bin/db-switch test
+bin/db-switch.sh test
 
 # Reset test database (clear all data)
-bin/db-clean test-reset
+bin/db-clean.sh test-reset
 
 # Clear device registrations from test DB
-bin/db-clean clear-devices
+bin/db-clean.sh clear-devices
 
 # Run tests with test database
 ./test-safe.sh
@@ -235,14 +232,14 @@ bin/db-clean clear-devices
 ./test-safe.sh              # Automatically uses test database
 
 # API testing
-bin/db-switch test          # Switch to test mode
-bin/db-clean test-reset     # Clean slate
+bin/db-switch.sh test          # Switch to test mode
+bin/db-clean.sh test-reset     # Clean slate
 ./run.sh                    # Start with clean test DB
 # ... test your API ...
-bin/db-clean clear-all      # Clean up
+bin/db-clean.sh clear-all      # Clean up
 
 # Back to development
-bin/db-switch development
+bin/db-switch.sh development
 ./run.sh
 ```
 

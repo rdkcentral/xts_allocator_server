@@ -160,9 +160,9 @@ echo ""
 
 # Quick actions
 echo -e "${YELLOW}Quick Actions:${NC}"
-echo -e "  Switch to test:    ${BLUE}bin/db-switch test${NC}"
-echo -e "  Reset test DB:     ${BLUE}bin/db-clean test-reset${NC}"
-echo -e "  Clear devices:     ${BLUE}bin/db-clean clear-devices${NC}"
+echo -e "  Switch to test:    ${BLUE}bin/db-switch.sh test${NC}"
+echo -e "  Reset test DB:     ${BLUE}bin/db-clean.sh test-reset${NC}"
+echo -e "  Clear devices:     ${BLUE}bin/db-clean.sh clear-devices${NC}"
 echo -e "  View dashboard:    ${BLUE}http://localhost:5000/dashboard${NC}"
 
 echo ""
