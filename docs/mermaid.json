@@ -7,6 +7,11 @@
     "messageMargin": 30,
     "boxMargin": 6
   },
-  "er": { "fontSize": 16 },
-  "flowchart": { "htmlLabels": true }
+  "er": {
+    "fontSize": 16
+  },
+  "flowchart": {
+    "htmlLabels": false
+  },
+  "htmlLabels": false
 }

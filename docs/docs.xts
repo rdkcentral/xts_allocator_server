@@ -24,7 +24,7 @@
 #   xts xts_allocator_server-docs docs build
 # Needs Node.js (npx) and Chrome or Chromium. Set CHROME_PATH if Chrome
 # is not at /usr/bin/google-chrome. Output: docs/diagrams/*.svg and
-# docs/build/*.pdf, *.pptx (none of them committed).
+# docs/build/*.pdf, *.pptx (the SVGs are committed so GitHub shows the decks).
 
 docs:
   description: "Build the allocator diagrams and slide decks."
