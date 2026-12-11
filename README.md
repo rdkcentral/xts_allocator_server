@@ -173,7 +173,8 @@ Server runs on `http://0.0.0.0:5000`
 │   └── dashboard.html
 ├── test/               # Test scripts and utilities
 │   └── populate_database.py
-├── tests/              # pytest test suite (15 test modules)
+├── tests/              # pytest test suite, run through test.xts
+├── test.xts            # test suites: core, integration, list
 └── docs/               # Documentation
     ├── DATABASE_MANAGEMENT.md
     ├── AUTHENTICATION.md
@@ -181,6 +182,20 @@ Server runs on `http://0.0.0.0:5000`
 ```
 
 ---
+
+## 🧪 Tests
+
+The suites are in `test.xts`. Register it once from the repo root, then
+run a suite (extra arguments go to pytest):
+
+```bash
+xts alias add xts_allocator_server-server ./test.xts
+xts xts_allocator_server-server test list
+xts xts_allocator_server-server test core -k borrow
+xts xts_allocator_server-server test integration
+```
+
+`./test.sh` still runs everything in the project venv.
 
 ## 🗄️ Database Management
 
