@@ -189,8 +189,8 @@ log_auth_failure(email, reason, ip_address, metadata)
 ```
 
 **Token generation (auth_routes.py):**
-- POST `/auth/token` - Generate access/refresh tokens
-- POST `/auth/refresh` - Refresh expired access token
+- POST `/login` - Log in with email and password; returns access/refresh tokens
+- POST `/refresh` - Refresh expired access token
 - Access tokens: 8 hours (configurable)
 - Refresh tokens: 30 days (configurable)
 
@@ -447,7 +447,7 @@ export POSTGRES_DB=xts_allocator
 - **Federation**: POST `/register` (slave→master), POST `/heartbeat`, GET `/servers`, GET `/devices/federated`
 - **Monitoring**: GET `/health`, GET `/metrics`, GET `/device/<id>/usage_stats`, GET `/usage_summary`
 - **History**: GET `/allocation_history?device_id=X&user_email=Y`
-- **Authentication**: POST `/auth/token`, POST `/auth/refresh`, GET `/auth/me`
+- **Authentication**: POST `/login`, POST `/refresh`, GET `/auth/verify`, GET `/auth/roles`
 - **Audit Logs** (admin only): GET `/audit/logs`, GET `/audit/summary`, GET `/audit/report`
 
 ### Frontend
