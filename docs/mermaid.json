@@ -1,0 +1,12 @@
+{
+  "sequence": {
+    "mirrorActors": false,
+    "messageFontSize": 18,
+    "actorFontSize": 18,
+    "noteFontSize": 17,
+    "messageMargin": 30,
+    "boxMargin": 6
+  },
+  "er": { "fontSize": 16 },
+  "flowchart": { "htmlLabels": true }
+}
