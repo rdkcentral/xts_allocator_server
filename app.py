@@ -11,7 +11,7 @@ from routes.auth_routes import auth_routes
 from routes.audit_log_routes import audit_log_bp
 from models import SessionLocal, Device, TestExecution
 from state_machine import DeviceState, transition_device
-from lifecycle import active_borrow, close_active_history, restore_borrowed
+from lifecycle import active_borrow, restore_borrowed
 from routes.utils import ensure_utc
 from logging_config import setup_logging, get_logger
 from datetime import datetime, timezone
@@ -39,9 +39,11 @@ app.blueprint(audit_log_bp)
 app.static('/logo.png', './logo.png', name='logo')
 app.static('/allocator.xts', './allocator.xts', name='xts_config')
 
-# CORS Configuration
-CORS_ORIGINS = os.environ.get("CORS_ORIGINS", "*").split(",")
-CORS_ENABLED = os.environ.get("CORS_ENABLED", "true").lower() == "true"
+# CORS comes from the active configuration, so production's restricted
+# origins apply when CORS_ORIGINS is unset.
+from config import config as active_config  # noqa: E402
+CORS_ORIGINS = [o.strip() for o in active_config.CORS_ORIGINS if o.strip()]
+CORS_ENABLED = active_config.CORS_ENABLED
 
 @app.middleware("response")
 async def add_cors_headers(request, response):
@@ -89,10 +91,9 @@ def expire_once(session, now=None):
                 logger.info(f"Borrow expired: device {device.id} returned to {device.owner_email}")
                 continue
         logger.info(f"Expiring allocation for device {device.id} (owner: {device.owner_email})")
-        owner = device.owner_email
-        success, message = transition_device(device, DeviceState.RESETTING.value, session)
+        success, message = transition_device(device, DeviceState.RESETTING.value, session,
+                                             ended_as="expired")
         if success:
-            close_active_history(session, device.id, owner, "expired", now)
             expired += 1
         else:
             logger.error(f"Failed to transition device {device.id}: {message}")
@@ -117,9 +118,8 @@ def expire_once(session, now=None):
         timed_out += 1
         device = session.query(Device).filter(Device.id == test.device_id).first()
         if device and device.state == DeviceState.TESTING.value:
-            owner = device.owner_email
-            if transition_device(device, DeviceState.RESETTING.value, session)[0]:
-                close_active_history(session, device.id, owner, f"test_{test.status}", now)
+            transition_device(device, DeviceState.RESETTING.value, session,
+                              ended_as=f"test_{test.status}")
 
     return expired, returned, timed_out
 
@@ -202,8 +202,8 @@ if __name__ == "__main__":
     
     try:
         logger.info("Starting XTS Allocator Server...")
-        app.run(host="0.0.0.0",
-                port=5000,
+        app.run(host=active_config.HOST,
+                port=active_config.PORT,
                 single_process=True)
     except PermissionError as e:
         logger.error(f"❌ Permission denied: {e}")

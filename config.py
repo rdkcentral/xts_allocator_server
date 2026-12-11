@@ -10,11 +10,22 @@ from urllib.parse import quote_plus
 DEFAULT_JWT_SECRET = "xts-allocator-dev-secret-change-in-prod"
 
 
+def _selected_mode() -> str:
+    """test, development or production, from XTS_MODE or the legacy
+    XTS_ENV, normalised the same way get_config() selects its class."""
+    env = (os.environ.get("XTS_MODE") or os.environ.get("XTS_ENV") or "development").strip().lower()
+    if env == "production":
+        return "production"
+    if env in ("testing", "test"):
+        return "test"
+    return "development"
+
+
 class Config:
     """Base configuration."""
     
     # Environment mode: test, development, production
-    MODE = os.environ.get("XTS_MODE", "development")  # test, development, production
+    MODE = _selected_mode()
     
     # Database configuration
     DB_TYPE = os.environ.get("DB_TYPE", "sqlite")  # sqlite or postgresql
@@ -176,15 +187,12 @@ class TestingConfig(Config):
 def get_config():
     """Get configuration based on environment."""
     # Prefer XTS_MODE (used by scripts/docs), fall back to legacy XTS_ENV.
-    env = os.environ.get("XTS_MODE") or os.environ.get("XTS_ENV", "development")
-    env = env.lower()
-    
-    if env == "production":
+    mode = _selected_mode()
+    if mode == "production":
         return ProductionConfig
-    elif env in ("testing", "test"):
+    if mode == "test":
         return TestingConfig
-    else:
-        return DevelopmentConfig
+    return DevelopmentConfig
 
 
 # Active configuration

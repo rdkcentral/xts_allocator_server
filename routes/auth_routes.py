@@ -24,8 +24,10 @@
 
 from sanic import Blueprint
 from sanic.response import json
+import asyncio
 from auth import generate_token, verify_token, authenticate_user, ROLE_ADMIN, ROLE_ENGINEER, ROLE_READONLY
-from input_validation import validate_email, validate_string, ValidationError
+from rate_limiter import rate_limit
+from input_validation import validate_email, ValidationError
 from logging_config import get_logger
 from audit_log import log_auth_attempt, log_audit_event, EVENT_AUTH_TOKEN_REFRESH, CATEGORY_AUTHENTICATION, SEVERITY_INFO
 import jwt
@@ -41,6 +43,7 @@ def get_client_ip(request):
 
 
 @auth_routes.post("/login")
+@rate_limit(max_requests=10, window_seconds=60)  # per client address, failed or not
 async def login(request):
     """
     Authenticate user and return JWT tokens.
@@ -70,12 +73,18 @@ async def login(request):
         # Validate inputs
         try:
             email = validate_email(data.get("email"))
-            password = validate_string(data.get("password"), "password", min_length=6, max_length=100)
+            # The password is checked exactly as typed: type and length only.
+            password = data.get("password")
+            if not isinstance(password, str) or not password:
+                raise ValidationError("password is required")
+            if not 6 <= len(password) <= 100:
+                raise ValidationError("password must be 6 to 100 characters")
         except ValidationError as e:
             return json({"error": str(e)}, status=400)
         
         # Authenticate user
-        user = authenticate_user(email, password)
+        # Hashing is slow by design; keep it off the event loop.
+        user = await asyncio.to_thread(authenticate_user, email, password)
         source_ip = get_client_ip(request)
         
         if not user:

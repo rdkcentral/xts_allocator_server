@@ -54,6 +54,8 @@ def validate_email(email: str, required: bool = True) -> Optional[str]:
         if required:
             raise ValidationError("Email is required")
         return None
+    if not isinstance(email, str):
+        raise ValidationError("Email must be a string")
     
     # Normalize first: strip whitespace and lowercase
     email = email.strip().lower()
