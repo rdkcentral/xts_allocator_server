@@ -127,7 +127,7 @@ def get_valid_transitions(current_state: str) -> list:
     return [state.value for state in STATE_TRANSITIONS.get(current, [])]
 
 
-def transition_device(device, new_state: str, session) -> tuple:
+def transition_device(device, new_state: str, session, ended_as: str = None) -> tuple:
     """
     Transition a device to a new state with validation.
     
@@ -150,8 +150,12 @@ def transition_device(device, new_state: str, session) -> tuple:
     device.state = new_state
     device.state_changed_at = datetime.now(timezone.utc)
     
-    # Auto-clear owner on reset/free (but NOT on allocation)
+    # Auto-clear owner on reset/free (but NOT on allocation). The
+    # allocation ends with it: history closed, open tests ended, borrow
+    # record dropped (ended_as labels the history, e.g. "expired").
     if new_state in [DeviceState.FREE.value, DeviceState.RESETTING.value]:
+        from lifecycle import end_allocation
+        end_allocation(session, device, ended_as or new_state, device.state_changed_at)
         device.owner_email = None
         device.allocation_expiry = None
 

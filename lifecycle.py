@@ -26,7 +26,7 @@ None of these commit: the caller commits the whole change at once."""
 
 from datetime import datetime, timezone
 
-from models import AllocationHistory
+from models import AllocationHistory, TestExecution
 
 BORROW_KEY = "borrow"
 
@@ -44,6 +44,36 @@ def close_active_history(session, device_id, email, state_after, when=None):
         record.end_time = when or datetime.now(timezone.utc)
         record.state_after = state_after
     return record
+
+
+def test_running(session, device):
+    """True while a test is open on the device: a return or release then
+    would hand the box over under a running test."""
+    if device.state in ("testing", "busy"):
+        return True
+    return session.query(TestExecution).filter(
+        TestExecution.device_id == device.id,
+        TestExecution.end_time.is_(None),
+    ).first() is not None
+
+
+def end_allocation(session, device, ended_as, when=None):
+    """The device's allocation is over (released, reset, expired or freed
+    by an admin): close its history, end any test still open on it, and
+    drop a borrow record, so nothing carries over to the next owner."""
+    now = when or datetime.now(timezone.utc)
+    close_active_history(session, device.id, None, ended_as, now)
+    for execution in session.query(TestExecution).filter(
+            TestExecution.device_id == device.id, TestExecution.end_time.is_(None)).all():
+        if execution.end_time is not None:  # already ended in this session, e.g. as hung
+            continue
+        execution.end_time = now
+        execution.status = "aborted"
+        execution.error_message = f"Allocation ended: {ended_as}"
+    if isinstance(device.system_metrics, dict) and BORROW_KEY in device.system_metrics:
+        metrics = dict(device.system_metrics)
+        metrics.pop(BORROW_KEY, None)
+        device.system_metrics = metrics or None
 
 
 def active_borrow(device):

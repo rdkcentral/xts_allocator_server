@@ -398,6 +398,8 @@ def _record(event, request, response):
     req, res = _json_body(request), _json_body(response)
     slot = req.get("slot") if isinstance(req.get("slot"), dict) else {}
     if event in ("allocate", "allocate_permanent", "borrow"):
+        if not res.get("slot_id"):
+            return  # a 200 with no slot (e.g. "slots": []) allocated nothing
         kind = {"allocate": "temporary", "allocate_permanent": "permanent", "borrow": "borrowed"}[event]
         log_device_allocation(res.get("slot_id"), allocation_type=kind,
                               duration=res.get("duration_minutes"), **who)

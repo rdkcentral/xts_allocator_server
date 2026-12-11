@@ -1,7 +1,7 @@
 from sanic import Blueprint
 from sanic.response import json
 from models import SessionLocal, Device, AllocationHistory, Rack
-from lifecycle import active_borrow, close_active_history, restore_borrowed, merge_reported_metrics
+from lifecycle import active_borrow, close_active_history, restore_borrowed, merge_reported_metrics, test_running
 from state_machine import DeviceState, transition_device, get_valid_transitions, is_valid_state
 from logging_config import get_logger
 from datetime import datetime, timedelta, timezone
@@ -330,8 +330,11 @@ async def deallocate_slot(request):
         if slot.owner_email != user["email"]:
             return json({"message": "Unauthorized: Email mismatch"}, status=403)
 
-        # A borrowed box goes back to its original owner, not to free.
+        # A borrowed box goes back to its original owner, not to free,
+        # and never under a running test.
         if active_borrow(slot):
+            if test_running(session, slot):
+                return json({"message": "End the running test before releasing this box"}, status=409)
             restored = restore_borrowed(session, slot, state_after="returned")
             session.commit()
             logger.info(f"Borrowed slot released back to {slot.owner_email}: device_id={slot_id}")
@@ -342,13 +345,13 @@ async def deallocate_slot(request):
                 "allocation_history_id": restored.id if restored else None,
             }, status=200)
 
-        # Deallocate using state machine (transition to free)
+        # Close this user's history first, so the log below can report it;
+        # the transition then ends anything else left open on the box.
+        active_history = close_active_history(session, slot_id, user["email"], DeviceState.FREE.value)
         success, message = transition_device(slot, DeviceState.FREE.value, session)
         if not success:
             session.rollback()
             return json({"message": message}, status=400)
-
-        active_history = close_active_history(session, slot_id, user["email"], DeviceState.FREE.value)
         session.commit()
         if active_history:
             logger.info(f"Slot deallocated: device_id={slot_id}, email={user['email']}, history_id={active_history.id}, duration_actual={(ensure_utc(active_history.end_time) - ensure_utc(active_history.start_time)).total_seconds() / 60:.1f}m")
@@ -546,6 +549,9 @@ async def return_borrowed_slot(request):
         original_owner = borrow_meta.get("original_owner_email")
         if not original_owner:
             return json({"message": "Borrow metadata is incomplete: missing original owner"}, status=500)
+
+        if test_running(session, slot):
+            return json({"message": "End the running test before returning this box"}, status=409)
 
         restored_history = restore_borrowed(session, slot, state_after="returned")
         session.commit()
