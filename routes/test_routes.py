@@ -28,6 +28,7 @@ from logging_config import get_logger
 from datetime import datetime, timedelta, timezone
 from rate_limiter import rate_limit, user_email_identifier
 from input_validation import validate_integer, validate_string, validate_email, ValidationError
+from audit_log import audited
 from auth import require_auth, acts_for, ROLE_ENGINEER
 from routes.utils import ensure_utc, build_target_id
 
@@ -38,6 +39,7 @@ logger = get_logger()
 @test_routes.post("/start_test")
 @require_auth(ROLE_ENGINEER)
 @rate_limit(max_requests=30, window_seconds=60, identifier_fn=user_email_identifier)
+@audited("test_start")
 async def start_test(request):
     """
     Start test execution on an allocated device.
@@ -55,6 +57,10 @@ async def start_test(request):
             expected_duration = validate_integer(data.get("expected_duration"), "expected_duration", 
                                                 min_value=1, max_value=1440, required=False)  # Max 24 hours
             validate_email(data.get("user_email"), required=False)
+            max_duration = validate_integer(data.get("max_duration"), "max_duration",
+                                            min_value=1, max_value=10080, required=False) or 240
+            heartbeat_timeout = validate_integer(data.get("heartbeat_timeout"), "heartbeat_timeout",
+                                                 min_value=1, max_value=1440, required=False) or 10
         except ValidationError as e:
             return json({"error": str(e)}, status=400)
         
@@ -108,10 +114,10 @@ async def start_test(request):
             test_name=test_name,
             test_suite=test_suite,
             expected_duration=expected_duration,
-            max_duration=data.get("max_duration", 240),  # Default 4 hours
+            max_duration=max_duration,  # default 4 hours
             start_time=datetime.now(timezone.utc),
             last_heartbeat=datetime.now(timezone.utc),
-            heartbeat_timeout=data.get("heartbeat_timeout", 10),  # Default 10 minutes
+            heartbeat_timeout=heartbeat_timeout,  # default 10 minutes
             test_metadata=data.get("metadata")
         )
         session.add(test_execution)
@@ -200,6 +206,7 @@ async def test_heartbeat(request):
 @test_routes.post("/end_test")
 @require_auth(ROLE_ENGINEER)
 @rate_limit(max_requests=60, window_seconds=60, identifier_fn=user_email_identifier)
+@audited("test_end")
 async def end_test(request):
     """
     End test execution and transition device back to allocated state.

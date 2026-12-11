@@ -11,6 +11,8 @@ from routes.auth_routes import auth_routes
 from routes.audit_log_routes import audit_log_bp
 from models import SessionLocal, Device, TestExecution
 from state_machine import DeviceState, transition_device
+from lifecycle import active_borrow, close_active_history, restore_borrowed
+from routes.utils import ensure_utc
 from logging_config import setup_logging, get_logger
 from datetime import datetime, timezone
 import os
@@ -64,86 +66,80 @@ async def options_handler(request, path):
     return response.empty()
 
 
+def expire_once(session, now=None):
+    """One pass of the expiry worker: end expired allocations and hung
+    tests. The caller commits. Returns (expired, returned, timed_out)."""
+    logger = get_logger()
+    now = now or datetime.now(timezone.utc)
+    expired = returned = timed_out = 0
+
+    # 1. Expired allocations (devices in testing are left to the test checks)
+    expired_devices = session.query(Device).filter(
+        Device.state == DeviceState.ALLOCATED.value,
+        Device.allocation_type == "temporary",
+        Device.allocation_expiry.isnot(None),
+    ).all()
+    for device in expired_devices:
+        if ensure_utc(device.allocation_expiry) > now:
+            continue
+        # A borrow that runs out goes back to its original owner.
+        if active_borrow(device):
+            if restore_borrowed(session, device, state_after="borrow_expired", when=now):
+                returned += 1
+                logger.info(f"Borrow expired: device {device.id} returned to {device.owner_email}")
+                continue
+        logger.info(f"Expiring allocation for device {device.id} (owner: {device.owner_email})")
+        owner = device.owner_email
+        success, message = transition_device(device, DeviceState.RESETTING.value, session)
+        if success:
+            close_active_history(session, device.id, owner, "expired", now)
+            expired += 1
+        else:
+            logger.error(f"Failed to transition device {device.id}: {message}")
+
+    # 2. Hung tests: past max duration, or no heartbeat within the timeout
+    for test in session.query(TestExecution).filter(TestExecution.end_time.is_(None)).all():
+        minutes_running = (now - ensure_utc(test.start_time)).total_seconds() / 60
+        if test.max_duration and minutes_running > test.max_duration:
+            test.status = "timeout"
+            test.error_message = f"Test exceeded maximum duration of {test.max_duration} minutes"
+        elif test.last_heartbeat and test.heartbeat_timeout:
+            quiet = (now - ensure_utc(test.last_heartbeat)).total_seconds() / 60
+            if quiet <= test.heartbeat_timeout:
+                continue
+            test.status = "hung"
+            test.error_message = (f"No heartbeat received for {quiet:.1f} minutes "
+                                  f"(timeout: {test.heartbeat_timeout}min)")
+        else:
+            continue
+        logger.warning(f"Test {test.id} ended as {test.status}: {test.error_message}")
+        test.end_time = now
+        timed_out += 1
+        device = session.query(Device).filter(Device.id == test.device_id).first()
+        if device and device.state == DeviceState.TESTING.value:
+            owner = device.owner_email
+            if transition_device(device, DeviceState.RESETTING.value, session)[0]:
+                close_active_history(session, device.id, owner, f"test_{test.status}", now)
+
+    return expired, returned, timed_out
+
+
 async def check_expired_allocations():
     """Background task to check expired allocations and hung tests."""
     logger = get_logger()
-    
+
     while True:
         try:
             await asyncio.sleep(60)  # Check every minute
-            
             session = SessionLocal()
             try:
-                now = datetime.now(timezone.utc)
-                
-                # 1. Check for expired allocations (skip devices in testing state)
-                expired_devices = session.query(Device).filter(
-                    Device.state == DeviceState.ALLOCATED.value,
-                    Device.allocation_type == "temporary",
-                    Device.allocation_expiry.isnot(None),
-                    Device.allocation_expiry <= now
-                ).all()
-                
-                if expired_devices:
-                    logger.info(f"Found {len(expired_devices)} expired allocations")
-                
-                for device in expired_devices:
-                    logger.info(f"Expiring allocation for device {device.id} (owner: {device.owner_email})")
-                    
-                    # Transition to resetting state
-                    success, message = transition_device(device, DeviceState.RESETTING.value, session)
-                    if success:
-                        logger.info(f"Device {device.id} transitioned to resetting")
-                    else:
-                        logger.error(f"Failed to transition device {device.id}: {message}")
-                
-                # 2. Check for hung tests (no heartbeat or exceeded max duration)
-                active_tests = session.query(TestExecution).filter(
-                    TestExecution.end_time.is_(None)
-                ).all()
-                
-                for test in active_tests:
-                    test_duration = (now - test.start_time).total_seconds() / 60
-                    
-                    # Check max duration exceeded
-                    if test_duration > test.max_duration:
-                        logger.warning(f"Test {test.id} exceeded max duration ({test.max_duration}min), marking as timeout")
-                        test.end_time = now
-                        test.status = "timeout"
-                        test.error_message = f"Test exceeded maximum duration of {test.max_duration} minutes"
-                        
-                        # Transition device back to allocated or resetting
-                        device = session.query(Device).filter(Device.id == test.device_id).first()
-                        if device and device.state == DeviceState.TESTING.value:
-                            success, message = transition_device(device, DeviceState.RESETTING.value, session)
-                            if success:
-                                logger.info(f"Device {device.id} transitioned to resetting after test timeout")
-                        continue
-                    
-                    # Check heartbeat timeout
-                    if test.last_heartbeat:
-                        minutes_since_heartbeat = (now - test.last_heartbeat).total_seconds() / 60
-                        if minutes_since_heartbeat > test.heartbeat_timeout:
-                            logger.warning(f"Test {test.id} has not sent heartbeat for {minutes_since_heartbeat:.1f}min, marking as hung")
-                            test.end_time = now
-                            test.status = "hung"
-                            test.error_message = f"No heartbeat received for {minutes_since_heartbeat:.1f} minutes (timeout: {test.heartbeat_timeout}min)"
-                            
-                            # Transition device to resetting
-                            device = session.query(Device).filter(Device.id == test.device_id).first()
-                            if device and device.state == DeviceState.TESTING.value:
-                                success, message = transition_device(device, DeviceState.RESETTING.value, session)
-                                if success:
-                                    logger.info(f"Device {device.id} transitioned to resetting after hung test")
-                
+                expire_once(session)
                 session.commit()
-                
             except Exception as e:
                 logger.error(f"Error in expiry/hung test check: {e}", exc_info=True)
                 session.rollback()
             finally:
                 session.close()
-                
         except asyncio.CancelledError:
             break
         except Exception as e:

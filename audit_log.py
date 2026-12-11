@@ -370,3 +370,63 @@ def log_test_execution(operation: str, test_id: Optional[int], device_id: int,
         request_id=request_id,
         session=session
     )
+
+
+# ── Route wiring ─────────────────────────────────────────────────────
+# Routes record their own events through audited(): after a successful
+# (2xx) response the event is written from the request and the response.
+
+def _json_body(obj):
+    try:
+        import json as _json
+        body = obj.body if hasattr(obj, "body") else None
+        if body is not None:
+            return _json.loads(body) if body else {}
+        return obj.json if isinstance(obj.json, dict) else {}
+    except Exception:
+        return {}
+
+
+def _record(event, request, response):
+    user = getattr(request.ctx, "user", None) or {}
+    who = {"user_email": user.get("email") or "unknown", "user_role": user.get("role") or "unknown"}
+    try:
+        from rate_limiter import client_ip
+        who["source_ip"] = client_ip(request)
+    except Exception:
+        pass
+    req, res = _json_body(request), _json_body(response)
+    slot = req.get("slot") if isinstance(req.get("slot"), dict) else {}
+    if event in ("allocate", "allocate_permanent", "borrow"):
+        kind = {"allocate": "temporary", "allocate_permanent": "permanent", "borrow": "borrowed"}[event]
+        log_device_allocation(res.get("slot_id"), allocation_type=kind,
+                              duration=res.get("duration_minutes"), **who)
+    elif event in ("deallocate", "return_borrowed"):
+        log_device_deallocation(slot.get("id") or res.get("slot_id"), **who)
+    elif event == "state_change":
+        log_state_change(res.get("device_id"), res.get("previous_state"), res.get("new_state"), **who)
+    elif event in ("add", "update", "delete"):
+        log_device_operation(event, res.get("slot_id") or req.get("slot_id"), **who)
+    elif event in ("test_start", "test_end"):
+        log_test_execution("start" if event == "test_start" else "end", res.get("test_execution_id"),
+                           res.get("device_id"), test_name=res.get("test_name"),
+                           status=res.get("status"), **who)
+
+
+def audited(event):
+    """Decorator: record `event` in the audit log when the route succeeds.
+    Place it below require_auth so the caller is known."""
+    from functools import wraps
+
+    def decorator(handler):
+        @wraps(handler)
+        async def wrapper(request, *args, **kwargs):
+            response = await handler(request, *args, **kwargs)
+            if 200 <= getattr(response, "status", 500) < 300:
+                try:
+                    _record(event, request, response)
+                except Exception as e:
+                    logger.error(f"Audit of {event} failed: {e}")
+            return response
+        return wrapper
+    return decorator

@@ -183,9 +183,8 @@ async def search_devices(request):
         if "rack_id" in filters:
             query = query.filter(Device.rack_id == filters["rack_id"])
         if "rack_name" in filters:
-            rack = session.query(Rack).filter(Rack.name == filters["rack_name"]).first()
-            if rack:
-                query = query.filter(Device.rack_id == rack.id)
+            # An unknown rack name matches nothing, not every rack.
+            query = query.join(Rack, Device.rack_id == Rack.id).filter(Rack.name == filters["rack_name"])
         
         # Filter by platform
         if "platform" in filters:

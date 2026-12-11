@@ -3,7 +3,8 @@ from sanic.response import json
 from sqlalchemy import func, or_
 from models import SessionLocal, Device, Rack
 from rate_limiter import rate_limit, user_email_identifier
-from auth import require_auth, ROLE_ENGINEER
+from audit_log import audited
+from auth import require_auth, get_user_from_request, ROLE_ENGINEER, ROLE_ADMIN
 from input_validation import validate_string, ValidationError
 
 from routes.utils import build_target_id, normalize_tags
@@ -203,6 +204,7 @@ def update_slot_fields(slot, data, session):
 @device_routes.post("/add_slot")
 @require_auth(ROLE_ENGINEER)
 @rate_limit(max_requests=20, window_seconds=60, identifier_fn=user_email_identifier)
+@audited("add")
 async def add_slot(request):
     """Add a new slot to the database."""
     session = SessionLocal()
@@ -219,6 +221,15 @@ async def add_slot(request):
         except ValidationError as e:
             return json({"error": str(e)}, status=400)
 
+        # A new device starts free and unowned. Only an admin may create one
+        # already out of service; allocation goes through /allocate_slot.
+        initial_state = data.get("state") or "free"
+        if initial_state not in ("free", "maintenance", "offline"):
+            return json({"error": "state must be free, maintenance or offline for a new device"}, status=400)
+        caller = get_user_from_request(request) or {}
+        if initial_state != "free" and caller.get("role") != ROLE_ADMIN:
+            return json({"error": "Only an admin may create a device that is not free"}, status=403)
+
         # Find or create rack
         rack = session.query(Rack).filter(Rack.name == data["rackName"]).first()
         if not rack:
@@ -232,8 +243,8 @@ async def add_slot(request):
             platform=data.get("platform", ""), 
             description=data.get("description", ""), 
             tags=normalize_tags(data.get("tags", data.get("labels", ""))),
-            state=data.get("state", "free"),
-            owner_email=data.get("owner_email"),
+            state=initial_state,
+            owner_email=None,
             make=data.get("make"),
             model=data.get("model"),
             host_ipv4=data.get("host_ipv4"),
@@ -260,6 +271,7 @@ async def add_slot(request):
 @device_routes.post("/update_slot")
 @require_auth(ROLE_ENGINEER)
 @rate_limit(max_requests=30, window_seconds=60, identifier_fn=user_email_identifier)
+@audited("update")
 async def update_slot_info(request):
     """Update an existing slot in the database."""
     session = SessionLocal()
@@ -288,6 +300,7 @@ async def update_slot_info(request):
 @device_routes.post("/delete_slot")
 @require_auth(ROLE_ENGINEER)
 @rate_limit(max_requests=20, window_seconds=60, identifier_fn=user_email_identifier)
+@audited("delete")
 async def delete_slot(request):
     """Delete a slot from the database."""
     session = SessionLocal()

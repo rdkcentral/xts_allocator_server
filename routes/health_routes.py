@@ -31,6 +31,13 @@ from openapi_spec import generate_openapi_spec
 health_routes = Blueprint("health_routes")
 
 
+def minutes_between(session, end, start):
+    """end - start in minutes, for SQLite and PostgreSQL alike."""
+    if session.get_bind().dialect.name == "postgresql":
+        return func.extract("epoch", end - start) / 60.0
+    return (func.julianday(end) - func.julianday(start)) * 24 * 60
+
+
 @health_routes.get("/health")
 async def health_check(request):
     """Health check endpoint for monitoring service status."""
@@ -113,9 +120,7 @@ async def get_metrics(request):
         
         # Average allocation duration (for completed allocations today)
         avg_duration_query = session.query(
-            func.avg(
-                func.julianday(AllocationHistory.end_time) - func.julianday(AllocationHistory.start_time)
-            ) * 24 * 60  # Convert days to minutes
+            func.avg(minutes_between(session, AllocationHistory.end_time, AllocationHistory.start_time))
         ).filter(
             AllocationHistory.start_time >= today_start,
             AllocationHistory.end_time.isnot(None)
@@ -140,9 +145,7 @@ async def get_metrics(request):
         
         # Average test duration
         avg_test_duration_query = session.query(
-            func.avg(
-                func.julianday(TestExecution.end_time) - func.julianday(TestExecution.start_time)
-            ) * 24 * 60
+            func.avg(minutes_between(session, TestExecution.end_time, TestExecution.start_time))
         ).filter(
             TestExecution.start_time >= today_start,
             TestExecution.end_time.isnot(None)
@@ -243,9 +246,7 @@ async def get_prometheus_metrics(request):
         
         # Average allocation duration
         avg_duration_query = session.query(
-            func.avg(
-                func.julianday(AllocationHistory.end_time) - func.julianday(AllocationHistory.start_time)
-            ) * 24 * 60
+            func.avg(minutes_between(session, AllocationHistory.end_time, AllocationHistory.start_time))
         ).filter(
             AllocationHistory.start_time >= today_start,
             AllocationHistory.end_time.isnot(None)
@@ -265,9 +266,7 @@ async def get_prometheus_metrics(request):
         
         # Average test duration
         avg_test_duration_query = session.query(
-            func.avg(
-                func.julianday(TestExecution.end_time) - func.julianday(TestExecution.start_time)
-            ) * 24 * 60
+            func.avg(minutes_between(session, TestExecution.end_time, TestExecution.start_time))
         ).filter(
             TestExecution.start_time >= today_start,
             TestExecution.end_time.isnot(None)

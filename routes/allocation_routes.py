@@ -1,11 +1,13 @@
 from sanic import Blueprint
 from sanic.response import json
 from models import SessionLocal, Device, AllocationHistory, Rack
+from lifecycle import active_borrow, close_active_history, restore_borrowed, merge_reported_metrics
 from state_machine import DeviceState, transition_device, get_valid_transitions, is_valid_state
 from logging_config import get_logger
 from datetime import datetime, timedelta, timezone
 from rate_limiter import rate_limit, user_email_identifier
 from input_validation import validate_user_data, validate_integer, validate_string, ValidationError
+from audit_log import audited
 from auth import require_auth, ROLE_ENGINEER, ROLE_ADMIN, get_user_from_request
 from sqlalchemy import func
 
@@ -88,6 +90,7 @@ def allocate_device(session, slot, user, duration_minutes, allocation_expiry):
     # Allocate the slot using state machine
     success, message = transition_device(slot, DeviceState.ALLOCATED.value, session)
     if not success:
+        session.rollback()
         return None, json({"message": message}, status=400)
 
     # Create allocation history record
@@ -133,6 +136,7 @@ def _normalize_metrics(metrics):
 @allocation_routes.post("/allocate_slot")
 @require_auth(ROLE_ENGINEER)
 @rate_limit(max_requests=30, window_seconds=60, identifier_fn=user_email_identifier)
+@audited("allocate")
 async def allocate_slot(request):
     """Allocate a free slot to a user with optional duration."""
     session = SessionLocal()
@@ -297,6 +301,7 @@ async def allocate_slot(request):
 @allocation_routes.post("/deallocate_slot")
 @require_auth(ROLE_ENGINEER)
 @rate_limit(max_requests=30, window_seconds=60, identifier_fn=user_email_identifier)
+@audited("deallocate")
 async def deallocate_slot(request):
     """Deallocate a previously allocated slot, making it available to other users."""
     session = SessionLocal()
@@ -325,26 +330,27 @@ async def deallocate_slot(request):
         if slot.owner_email != user["email"]:
             return json({"message": "Unauthorized: Email mismatch"}, status=403)
 
-        # Find active allocation history record
-        active_history = session.query(AllocationHistory).filter(
-            AllocationHistory.device_id == slot_id,
-            AllocationHistory.email == user["email"],
-            AllocationHistory.end_time.is_(None)
-        ).order_by(AllocationHistory.start_time.desc()).first()
-        
-        # Record state before deallocation
-        state_after = DeviceState.FREE.value
-        
+        # A borrowed box goes back to its original owner, not to free.
+        if active_borrow(slot):
+            restored = restore_borrowed(session, slot, state_after="returned")
+            session.commit()
+            logger.info(f"Borrowed slot released back to {slot.owner_email}: device_id={slot_id}")
+            return json({
+                "message": "Borrowed slot returned to its original owner",
+                "owner_email": slot.owner_email,
+                "allocation_type": slot.allocation_type,
+                "allocation_history_id": restored.id if restored else None,
+            }, status=200)
+
         # Deallocate using state machine (transition to free)
         success, message = transition_device(slot, DeviceState.FREE.value, session)
         if not success:
+            session.rollback()
             return json({"message": message}, status=400)
-        
-        # Update allocation history record
+
+        active_history = close_active_history(session, slot_id, user["email"], DeviceState.FREE.value)
+        session.commit()
         if active_history:
-            active_history.end_time = datetime.now(timezone.utc)
-            active_history.state_after = state_after
-            session.commit()
             logger.info(f"Slot deallocated: device_id={slot_id}, email={user['email']}, history_id={active_history.id}, duration_actual={(ensure_utc(active_history.end_time) - ensure_utc(active_history.start_time)).total_seconds() / 60:.1f}m")
         else:
             logger.warning(f"Slot deallocated but no active history found: device_id={slot_id}, email={user['email']}")
@@ -362,6 +368,7 @@ async def deallocate_slot(request):
 @allocation_routes.post("/borrow_slot")
 @require_auth(ROLE_ENGINEER)
 @rate_limit(max_requests=30, window_seconds=60, identifier_fn=user_email_identifier)
+@audited("borrow")
 async def borrow_slot(request):
     """
     Borrow an allocated/permanent device when the current owner is unavailable.
@@ -501,6 +508,7 @@ async def borrow_slot(request):
 @allocation_routes.post("/return_borrowed_slot")
 @require_auth(ROLE_ENGINEER)
 @rate_limit(max_requests=30, window_seconds=60, identifier_fn=user_email_identifier)
+@audited("return_borrowed")
 async def return_borrowed_slot(request):
     """Return a borrowed slot to its original owner."""
     session = SessionLocal()
@@ -539,50 +547,7 @@ async def return_borrowed_slot(request):
         if not original_owner:
             return json({"message": "Borrow metadata is incomplete: missing original owner"}, status=500)
 
-        previous_type = borrow_meta.get("original_allocation_type") or "temporary"
-        if previous_type not in {"temporary", "permanent"}:
-            previous_type = "temporary"
-
-        previous_expiry = borrow_meta.get("original_allocation_expiry")
-
-        now = datetime.now(timezone.utc)
-
-        # Close borrower's active history
-        borrower_history = session.query(AllocationHistory).filter(
-            AllocationHistory.device_id == slot_id,
-            AllocationHistory.email == current_borrower,
-            AllocationHistory.end_time.is_(None)
-        ).order_by(AllocationHistory.start_time.desc()).first()
-        if borrower_history:
-            borrower_history.end_time = now
-            borrower_history.state_after = "returned"
-
-        # Restore original ownership
-        slot.owner_email = original_owner
-        slot.allocation_type = previous_type
-        if previous_type == "temporary" and previous_expiry:
-            try:
-                slot.allocation_expiry = datetime.fromisoformat(previous_expiry)
-            except ValueError:
-                slot.allocation_expiry = None
-        else:
-            slot.allocation_expiry = None
-
-        metrics.pop("borrow", None)
-        slot.system_metrics = metrics if metrics else None
-
-        restored_history = AllocationHistory(
-            device_id=slot.id,
-            user=original_owner.split("@")[0] if "@" in original_owner else original_owner,
-            email=original_owner,
-            name=None,
-            start_time=now,
-            duration_requested=None,
-            allocation_type=slot.allocation_type,
-            state_before=slot.state,
-            software_version=slot.software_version
-        )
-        session.add(restored_history)
+        restored_history = restore_borrowed(session, slot, state_after="returned")
         session.commit()
 
         logger.info(
@@ -612,6 +577,7 @@ async def return_borrowed_slot(request):
 @allocation_routes.post("/change_device_state")
 @require_auth(ROLE_ADMIN)
 @rate_limit(max_requests=30, window_seconds=60, identifier_fn=user_email_identifier)
+@audited("state_change")
 async def change_device_state(request):
     """Change device state with validation (for maintenance, offline, etc.)."""
     session = SessionLocal()
@@ -644,6 +610,7 @@ async def change_device_state(request):
         success, message = transition_device(device, new_state, session)
         
         if success:
+            session.commit()
             return json({
                 "message": message,
                 "device_id": device.id,
@@ -755,6 +722,7 @@ async def get_allocation_history(request):
 @allocation_routes.post("/allocate_permanent")
 @require_auth(ROLE_ENGINEER)
 @rate_limit(max_requests=30, window_seconds=60, identifier_fn=user_email_identifier)
+@audited("allocate_permanent")
 async def allocate_permanent(request):
     """
     Allocate a device permanently to a user (no expiry).
@@ -788,6 +756,7 @@ async def allocate_permanent(request):
         # Allocate the slot using state machine
         success, message = transition_device(slot, DeviceState.ALLOCATED.value, session)
         if not success:
+            session.rollback()
             return json({"message": message}, status=400)
         
         # Create allocation history record
@@ -857,7 +826,7 @@ async def report_status(request):
             device.software_version = data["software_version"]
         
         if "system_metrics" in data:
-            device.system_metrics = data["system_metrics"]
+            device.system_metrics = merge_reported_metrics(device.system_metrics, data["system_metrics"])
         
         session.commit()
         

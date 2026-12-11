@@ -154,8 +154,10 @@ def transition_device(device, new_state: str, session) -> tuple:
     if new_state in [DeviceState.FREE.value, DeviceState.RESETTING.value]:
         device.owner_email = None
         device.allocation_expiry = None
-    
-    session.commit()
+
+    # Flush, not commit: the caller commits the state change together with
+    # its history and test records, or rolls the lot back.
+    session.flush()
     
     return True, f"Transitioned from {old_state} to {new_state}"
 
