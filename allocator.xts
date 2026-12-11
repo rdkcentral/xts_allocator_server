@@ -922,14 +922,13 @@ guide_authentication:
     echo ""
     echo "\033[1m\033[93m3. Getting Tokens\033[0m"
     echo "───────────────────────────────────────────────────────────"
-    echo "  Contact your allocator server administrator to:"
-    echo "    1. Create user account"
-    echo "    2. Assign appropriate role"
-    echo "    3. Generate JWT token"
+    echo "  Ask your allocator server administrator to create your user"
+    echo "  account with the right role, then log in to get a token:"
     echo ""
-    echo "  \033[1mToken generation (admin only):\033[0m"
-    echo "    POST /auth/token"
-    echo "    {\"email\": \"user@company.com\", \"role\": \"engineer\"}"
+    echo "  \033[1mLogin:\033[0m"
+    echo "    POST /login"
+    echo "    {\"email\": \"user@company.com\", \"password\": \"...\"}"
+    echo "    → returns access_token (8h) and refresh_token; renew with POST /refresh"
     echo ""
     echo "\033[1m\033[93m4. Permission Levels\033[0m"
     echo "───────────────────────────────────────────────────────────"
@@ -967,7 +966,7 @@ guide_authentication:
     echo "    • Refresh token: 30 days"
     echo ""
     echo "  \033[1mRefreshing tokens:\033[0m"
-    echo "    POST /auth/refresh"
+    echo "    POST /refresh"
     echo "    {\"refresh_token\": \"your-refresh-token\"}"
     echo ""
     echo "  \033[1mExpired token symptoms:\033[0m"
@@ -1581,10 +1580,16 @@ alloc:
       echo "Run: xts allocator register"
       exit 1
     fi
+    if [ -z "${XTS_ALLOCATOR_TOKEN:-}" ]; then
+      echo "Error: alloc requires XTS_ALLOCATOR_TOKEN (engineer or admin JWT)."
+      echo "Get one with POST /login, then: export XTS_ALLOCATOR_TOKEN=<access_token>"
+      exit 1
+    fi
     TARGET="$1"
     DURATION="$2"
     PAYLOAD=$(TARGET="$TARGET" DURATION="$DURATION" python3 -c "import json, os; target=os.environ['TARGET']; duration=os.environ['DURATION']; slot={}; user={'email': os.environ.get('XTS_ALLOCATOR_USER_EMAIL','')}; name=os.environ.get('XTS_ALLOCATOR_USER_NAME','').strip(); office=os.environ.get('XTS_ALLOCATOR_USER_OFFICE','').strip(); team=os.environ.get('XTS_ALLOCATOR_USER_TEAM','').strip(); user.update({'name': name} if name else {}); user.update({'office': office} if office else {}); user.update({'team': team} if team else {}); slot.update({'id': int(target)} if target.isdigit() else ({'target_id': target} if ('@' in target or '/' in target) else {'platform': target})); print(json.dumps({'user': user, 'slot': slot, 'duration': duration}))")
     curl -s -X POST ${XTS_ALLOCATOR_SERVER:-http://localhost:5000}/allocate_slot \
+      -H "Authorization: Bearer ${XTS_ALLOCATOR_TOKEN}" \
       -H "Content-Type: application/json" \
       -d "$PAYLOAD"
   params:
@@ -1611,7 +1616,13 @@ release_me:
       echo "Run: xts allocator register"
       exit 1
     fi
+    if [ -z "${XTS_ALLOCATOR_TOKEN:-}" ]; then
+      echo "Error: release_me requires XTS_ALLOCATOR_TOKEN (engineer or admin JWT)."
+      echo "Get one with POST /login, then: export XTS_ALLOCATOR_TOKEN=<access_token>"
+      exit 1
+    fi
     curl -s -X POST ${XTS_ALLOCATOR_SERVER:-http://localhost:5000}/deallocate_slot \
+      -H "Authorization: Bearer ${XTS_ALLOCATOR_TOKEN}" \
       -H "Content-Type: application/json" \
       -d "{\"user\": {\"email\": \"${XTS_ALLOCATOR_USER_EMAIL}\"}, \"slot\": {\"id\": $1}}"
   params:
@@ -1641,6 +1652,11 @@ borrow_box:
       echo "Run: xts allocator register"
       exit 1
     fi
+    if [ -z "${XTS_ALLOCATOR_TOKEN:-}" ]; then
+      echo "Error: borrow_box requires XTS_ALLOCATOR_TOKEN (engineer or admin JWT)."
+      echo "Get one with POST /login, then: export XTS_ALLOCATOR_TOKEN=<access_token>"
+      exit 1
+    fi
     DURATION="${2:-4h}"
     REASON="${3:-owner unavailable}"
     if [ "$#" -gt 3 ]; then
@@ -1648,6 +1664,7 @@ borrow_box:
     fi
     PAYLOAD=$(SLOT_ID="$1" DURATION="$DURATION" REASON="$REASON" python3 -c "import json, os; u={'email': os.environ.get('XTS_ALLOCATOR_USER_EMAIL','')}; name=os.environ.get('XTS_ALLOCATOR_USER_NAME','').strip(); u.update({'name': name} if name else {}); print(json.dumps({'user': u, 'slot': {'id': int(os.environ['SLOT_ID'])}, 'duration': os.environ['DURATION'], 'reason': os.environ['REASON']}))")
     curl -s -X POST ${XTS_ALLOCATOR_SERVER:-http://localhost:5000}/borrow_slot \
+      -H "Authorization: Bearer ${XTS_ALLOCATOR_TOKEN}" \
       -H "Content-Type: application/json" \
       -d "$PAYLOAD"
   params:
@@ -1674,8 +1691,14 @@ return_borrow_box:
       echo "Run: xts allocator register"
       exit 1
     fi
+    if [ -z "${XTS_ALLOCATOR_TOKEN:-}" ]; then
+      echo "Error: return_borrow_box requires XTS_ALLOCATOR_TOKEN (engineer or admin JWT)."
+      echo "Get one with POST /login, then: export XTS_ALLOCATOR_TOKEN=<access_token>"
+      exit 1
+    fi
     PAYLOAD=$(SLOT_ID="$1" python3 -c "import json, os; u={'email': os.environ.get('XTS_ALLOCATOR_USER_EMAIL','')}; name=os.environ.get('XTS_ALLOCATOR_USER_NAME','').strip(); u.update({'name': name} if name else {}); print(json.dumps({'user': u, 'slot': {'id': int(os.environ['SLOT_ID'])}}))")
     curl -s -X POST ${XTS_ALLOCATOR_SERVER:-http://localhost:5000}/return_borrowed_slot \
+      -H "Authorization: Bearer ${XTS_ALLOCATOR_TOKEN}" \
       -H "Content-Type: application/json" \
       -d "$PAYLOAD"
   params:
@@ -1692,7 +1715,13 @@ alloc_by_id:
       xts allocator alloc_by_id test@dev.com 1 30m
       xts allocator alloc_by_id admin@test.com 10 90
   command: |
+    if [ -z "${XTS_ALLOCATOR_TOKEN:-}" ]; then
+      echo "Error: alloc_by_id requires XTS_ALLOCATOR_TOKEN (engineer or admin JWT)."
+      echo "Get one with POST /login, then: export XTS_ALLOCATOR_TOKEN=<access_token>"
+      exit 1
+    fi
     curl -s -X POST ${XTS_ALLOCATOR_SERVER:-http://localhost:5000}/allocate_slot \
+      -H "Authorization: Bearer ${XTS_ALLOCATOR_TOKEN}" \
       -H "Content-Type: application/json" \
       -d "{\"user\": {\"email\": \"$1\"}, \"slot\": {\"id\": $2}, \"duration\": \"$3\"}"
   params:
@@ -1708,7 +1737,13 @@ alloc_by_platform:
       xts allocator alloc_by_platform user@example.com alpha.uk 2h
       xts allocator alloc_by_platform test@dev.com beta.us 1h
   command: |
+    if [ -z "${XTS_ALLOCATOR_TOKEN:-}" ]; then
+      echo "Error: alloc_by_platform requires XTS_ALLOCATOR_TOKEN (engineer or admin JWT)."
+      echo "Get one with POST /login, then: export XTS_ALLOCATOR_TOKEN=<access_token>"
+      exit 1
+    fi
     curl -s -X POST ${XTS_ALLOCATOR_SERVER:-http://localhost:5000}/allocate_slot \
+      -H "Authorization: Bearer ${XTS_ALLOCATOR_TOKEN}" \
       -H "Content-Type: application/json" \
       -d "{\"user\": {\"email\": \"$1\"}, \"slot\": {\"platform\": \"$2\"}, \"duration\": \"$3\"}"
   params:
@@ -1726,7 +1761,13 @@ alloc_by_target:
       xts allocator alloc_by_target user@example.com TestRack1/Slot1 2h
       xts allocator alloc_by_target user@example.com Cisco 2h
   command: |
+    if [ -z "${XTS_ALLOCATOR_TOKEN:-}" ]; then
+      echo "Error: alloc_by_target requires XTS_ALLOCATOR_TOKEN (engineer or admin JWT)."
+      echo "Get one with POST /login, then: export XTS_ALLOCATOR_TOKEN=<access_token>"
+      exit 1
+    fi
     curl -s -X POST ${XTS_ALLOCATOR_SERVER:-http://localhost:5000}/allocate_slot \
+      -H "Authorization: Bearer ${XTS_ALLOCATOR_TOKEN}" \
       -H "Content-Type: application/json" \
       -d "{\"user\": {\"email\": \"$1\"}, \"slot\": {\"target_id\": \"$2\"}, \"duration\": \"$3\"}"
   params:
@@ -1742,7 +1783,13 @@ alloc_by_tags:
       xts allocator alloc_by_tags user@example.com hdmi,4k 2h
       xts allocator alloc_by_tags test@dev.com production 1h
   command: |
+    if [ -z "${XTS_ALLOCATOR_TOKEN:-}" ]; then
+      echo "Error: alloc_by_tags requires XTS_ALLOCATOR_TOKEN (engineer or admin JWT)."
+      echo "Get one with POST /login, then: export XTS_ALLOCATOR_TOKEN=<access_token>"
+      exit 1
+    fi
     curl -s -X POST ${XTS_ALLOCATOR_SERVER:-http://localhost:5000}/allocate_slot \
+      -H "Authorization: Bearer ${XTS_ALLOCATOR_TOKEN}" \
       -H "Content-Type: application/json" \
       -d "{\"user\": {\"email\": \"$1\"}, \"slot\": {\"tags\": [\"$2\"]}, \"duration\": \"$3\"}"
   params:
@@ -1758,7 +1805,13 @@ release:
       xts allocator release user@example.com 5
       xts allocator release test@dev.com 1
   command: |
+    if [ -z "${XTS_ALLOCATOR_TOKEN:-}" ]; then
+      echo "Error: release requires XTS_ALLOCATOR_TOKEN (engineer or admin JWT)."
+      echo "Get one with POST /login, then: export XTS_ALLOCATOR_TOKEN=<access_token>"
+      exit 1
+    fi
     curl -s -X POST ${XTS_ALLOCATOR_SERVER:-http://localhost:5000}/deallocate_slot \
+      -H "Authorization: Bearer ${XTS_ALLOCATOR_TOKEN}" \
       -H "Content-Type: application/json" \
       -d "{\"user\": {\"email\": \"$1\"}, \"slot\": {\"id\": $2}}"
   params:

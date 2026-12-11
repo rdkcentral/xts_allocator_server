@@ -150,7 +150,7 @@ async def refresh_token_endpoint(request):
             action=f"Access token refreshed for {email}",
             user_email=email,
             user_role=role,
-            endpoint="/auth/refresh",
+            endpoint="/refresh",
             http_method="POST",
             source_ip=source_ip,
             success=True,

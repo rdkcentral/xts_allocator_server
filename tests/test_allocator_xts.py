@@ -264,3 +264,137 @@ class TestLegacyCommandRegression:
         assert removed_command not in xts_raw, (
             f"Found removed legacy command reference: {removed_command}"
         )
+
+
+# ── Protected routes need a token ────────────────────────────────────
+
+ROUTES_DIR = os.path.join(os.path.dirname(__file__), "..", "routes")
+
+_BLUEPRINT_RE = re.compile(
+    r'^(\w+)\s*=\s*Blueprint\(\s*"[^"]+"(?:\s*,\s*url_prefix\s*=\s*"([^"]*)")?'
+)
+_ROUTE_RE = re.compile(r'^@(\w+)\.(?:route|get|post|put|patch|delete)\(\s*"([^"]+)"')
+_CURL_URL_RE = re.compile(
+    r'(?:\$\{XTS_ALLOCATOR_SERVER[^}]*\}|\$\{?SERVER\}?)(/[^\s"\'?\\]*)'
+)
+_TOKEN_HEADER = 'Authorization: Bearer ${XTS_ALLOCATOR_TOKEN}'
+_ADMIN_TOKEN_HEADER = 'Authorization: Bearer $TOKEN'
+_ADMIN_TOKEN_ASSIGN = 'TOKEN="${XTS_ALLOCATOR_ADMIN_TOKEN:-${XTS_ALLOCATOR_TOKEN:-}}"'
+
+
+def _protected_routes():
+    """Paths whose handler carries @require_auth, read from the decorators."""
+    protected = set()
+    for name in sorted(os.listdir(ROUTES_DIR)):
+        if not name.endswith(".py"):
+            continue
+        with open(os.path.join(ROUTES_DIR, name)) as f:
+            lines = f.read().splitlines()
+        prefixes = {}
+        for line in lines:
+            m = _BLUEPRINT_RE.match(line)
+            if m:
+                prefixes[m.group(1)] = m.group(2) or ""
+        stack = []
+        for line in lines:
+            stripped = line.strip()
+            if stripped.startswith("@"):
+                stack.append(stripped)
+                continue
+            if stripped.startswith(("def ", "async def ")) and stack:
+                if any(d.startswith("@require_auth") for d in stack):
+                    for d in stack:
+                        m = _ROUTE_RE.match(d)
+                        if m:
+                            protected.add(prefixes.get(m.group(1), "") + m.group(2))
+            if stripped and not stripped.startswith("#"):
+                stack = []
+    return protected
+
+
+def _path_regex(route):
+    """Turn '/device/<id>/x' into a regex matching '/device/$1/x'."""
+    parts = re.split(r"<[^>]+>", route)
+    return re.compile("^" + r"[^/]+".join(re.escape(p) for p in parts) + "/?$")
+
+
+def _curl_calls(command):
+    """Yield each curl invocation with its backslash continuation lines."""
+    lines = command.splitlines()
+    i = 0
+    while i < len(lines):
+        if "curl " in lines[i]:
+            call = [lines[i]]
+            while lines[i].rstrip().endswith("\\") and i + 1 < len(lines):
+                i += 1
+                call.append(lines[i])
+            yield "\n".join(call)
+        i += 1
+
+
+def _commands_calling_protected_routes():
+    with open(XTS_PATH) as f:
+        data = yaml.safe_load(f)
+    patterns = [(r, _path_regex(r)) for r in sorted(_protected_routes())]
+    found = []
+    for name, value in data.items():
+        if not isinstance(value, dict) or not isinstance(value.get("command"), str):
+            continue
+        for call in _curl_calls(value["command"]):
+            for path in _CURL_URL_RE.findall(call):
+                for route, rx in patterns:
+                    if rx.match(path):
+                        found.append((name, route, call))
+    return found
+
+
+PROTECTED_CALLS = _commands_calling_protected_routes()
+
+
+class TestProtectedRouteAuth:
+    """Every command that calls a @require_auth route must send a token."""
+
+    def test_protected_routes_found(self):
+        """Guard the parser: known protected routes must be discovered."""
+        routes = _protected_routes()
+        for route in ("/allocate_slot", "/deallocate_slot", "/borrow_slot",
+                      "/return_borrowed_slot", "/start_test", "/audit/logs"):
+            assert route in routes
+
+    def test_commands_found(self):
+        """Guard the scan: allocation commands must be seen calling routes."""
+        names = {name for name, _, _ in PROTECTED_CALLS}
+        for name in ("alloc", "release_me", "borrow_box", "return_borrow_box",
+                     "alloc_by_id", "release", "start_test"):
+            assert name in names
+
+    @pytest.mark.parametrize(
+        "name,route,call", PROTECTED_CALLS,
+        ids=[f"{n}->{r}" for n, r, _ in PROTECTED_CALLS],
+    )
+    def test_sends_bearer_token(self, xts_data, name, route, call):
+        command = xts_data[name]["command"]
+        if _ADMIN_TOKEN_HEADER in call:
+            assert _ADMIN_TOKEN_ASSIGN in command, (
+                f"'{name}' sends $TOKEN to {route} without deriving it "
+                "from XTS_ALLOCATOR_ADMIN_TOKEN/XTS_ALLOCATOR_TOKEN"
+            )
+        else:
+            assert _TOKEN_HEADER in call, (
+                f"'{name}' calls protected {route} without "
+                f"'-H \"{_TOKEN_HEADER}\"'"
+            )
+
+    @pytest.mark.parametrize(
+        "name", sorted({n for n, _, _ in PROTECTED_CALLS}),
+    )
+    def test_fails_early_without_token(self, xts_data, name):
+        """The token check must come before the first curl."""
+        command = xts_data[name]["command"]
+        check = command.find('if [ -z "${XTS_ALLOCATOR_TOKEN:-}" ]')
+        if check == -1:
+            check = command.find('if [ -z "$TOKEN" ]')
+        assert check != -1, f"'{name}' does not check XTS_ALLOCATOR_TOKEN"
+        assert check < command.find("curl "), (
+            f"'{name}' checks the token after calling the server"
+        )
