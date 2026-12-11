@@ -25,7 +25,6 @@ import threading
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-import pytest
 
 
 @contextmanager

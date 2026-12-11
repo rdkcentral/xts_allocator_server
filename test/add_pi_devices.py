@@ -84,9 +84,9 @@ def add_pi_devices():
                 allocation_type="temporary"
             )
             session.add(pi5)
-            print(f"✅ Added device: Raspberry Pi 5 (pi5.local)")
+            print("✅ Added device: Raspberry Pi 5 (pi5.local)")
         else:
-            print(f"ℹ️  Device already exists: pi5 (updating details)")
+            print("ℹ️  Device already exists: pi5 (updating details)")
             pi5.host_ipv4 = "pi5.local"
             pi5.control_uris = {
                 "ssh": "ssh://pi5.local",
@@ -136,9 +136,9 @@ def add_pi_devices():
                 allocation_type="temporary"
             )
             session.add(pi4)
-            print(f"✅ Added device: Raspberry Pi 4 (pi4.local)")
+            print("✅ Added device: Raspberry Pi 4 (pi4.local)")
         else:
-            print(f"ℹ️  Device already exists: pi4 (updating details)")
+            print("ℹ️  Device already exists: pi4 (updating details)")
             pi4.host_ipv4 = "pi4.local"
             pi4.control_uris = {
                 "ssh": "ssh://pi4.local",
@@ -160,22 +160,22 @@ def add_pi_devices():
         print(f"\n📦 Rack: {test_rack.name} (ID: {test_rack.id})")
         print(f"   Location: {test_rack.location}")
         print(f"   Building: {test_rack.building}")
-        print(f"\n🖥️  Devices:")
-        print(f"   1. Raspberry Pi 5")
-        print(f"      - Hostname: pi5.local")
-        print(f"      - SSH: ssh://pi5.local")
+        print("\n🖥️  Devices:")
+        print("   1. Raspberry Pi 5")
+        print("      - Hostname: pi5.local")
+        print("      - SSH: ssh://pi5.local")
         print(f"      - State: {pi5.state}")
         print(f"      - ID: {pi5.id}")
-        print(f"\n   2. Raspberry Pi 4")
-        print(f"      - Hostname: pi4.local")
-        print(f"      - SSH: ssh://pi4.local")
+        print("\n   2. Raspberry Pi 4")
+        print("      - Hostname: pi4.local")
+        print("      - SSH: ssh://pi4.local")
         print(f"      - State: {pi4.state}")
         print(f"      - ID: {pi4.id}")
-        print(f"\n💡 Usage:")
-        print(f"   - Allocate via device ID or platform='raspberrypi'")
-        print(f"   - Search by tags: 'raspberry-pi', 'test-device', 'local'")
-        print(f"   - Access via SSH: ssh pi5.local or ssh pi4.local")
-        print(f"   - Control URIs stored for automation\n")
+        print("\n💡 Usage:")
+        print("   - Allocate via device ID or platform='raspberrypi'")
+        print("   - Search by tags: 'raspberry-pi', 'test-device', 'local'")
+        print("   - Access via SSH: ssh pi5.local or ssh pi4.local")
+        print("   - Control URIs stored for automation\n")
         
     except Exception as e:
         print(f"❌ Error adding Pi devices: {e}")

@@ -56,7 +56,7 @@ def main():
             print("❌ No free Raspberry Pi devices found!")
             return
         
-        print(f"✅ Found device:")
+        print("✅ Found device:")
         print(f"   ID: {pi_device.id}")
         print(f"   Model: {pi_device.model}")
         print(f"   Hostname: {pi_device.host_ipv4}")
@@ -96,7 +96,7 @@ def main():
         session.add(history)
         session.commit()
         
-        print(f"✅ Device allocated:")
+        print("✅ Device allocated:")
         print(f"   Owner: {user_email}")
         print(f"   Duration: {duration_minutes} minutes")
         print(f"   Expires: {pi_device.allocation_expiry}")
@@ -130,17 +130,17 @@ def main():
         session.add(test)
         session.commit()
         
-        print(f"✅ Test started:")
+        print("✅ Test started:")
         print(f"   Test ID: {test.id}")
         print(f"   Suite: {test.test_suite}")
         print(f"   Name: {test.test_name}")
         print(f"   Device State: {pi_device.state}")
         print(f"   Expected Duration: {test.expected_duration} min")
         
-        print(f"\n⏳ Simulating test execution...")
+        print("\n⏳ Simulating test execution...")
         time.sleep(2)
         
-        print(f"📡 Heartbeat sent (keeping test alive)")
+        print("📡 Heartbeat sent (keeping test alive)")
         test.last_heartbeat = datetime.now(timezone.utc)
         session.commit()
         
@@ -164,7 +164,7 @@ def main():
         
         session.commit()
         
-        print(f"✅ Test completed:")
+        print("✅ Test completed:")
         print(f"   Status: {test.status}")
         print(f"   Exit Code: {test.exit_code}")
         duration = int((test.end_time - test.start_time).total_seconds() / 60)
@@ -176,7 +176,7 @@ def main():
         # STEP 5: Check allocation history
         print_header("STEP 5: Allocation History")
         
-        print(f"📊 Current allocation details:")
+        print("📊 Current allocation details:")
         print(f"   Allocated at: {history.start_time}")
         print(f"   Duration requested: {history.duration_requested} min")
         print(f"   Test executions: {history.test_execution_count}")
@@ -209,7 +209,7 @@ def main():
         
         session.commit()
         
-        print(f"✅ Device deallocated:")
+        print("✅ Device deallocated:")
         print(f"   Final state: {pi_device.state}")
         actual_duration = int((history.end_time - history.start_time).total_seconds() / 60)
         print(f"   Allocation duration: {actual_duration} minutes")

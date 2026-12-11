@@ -135,13 +135,13 @@ def populate_test_devices():
         
         session.commit()
         
-        print(f"\n✓ Database populated successfully!")
+        print("\n✓ Database populated successfully!")
         print(f"  - Added: {added_count} new devices")
         print(f"  - Updated: {updated_count} existing devices")
         print(f"  - Total: {added_count + updated_count} test devices")
         
         # Show summary
-        print(f"\nTest devices in TestRack:")
+        print("\nTest devices in TestRack:")
         devices = session.query(Device).filter_by(rack_id=test_rack.id).all()
         for device in devices:
             print(f"  - ID {device.id}: {device.slot_name} ({device.host_ipv4}) - {device.state}")
