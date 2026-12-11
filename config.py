@@ -7,6 +7,9 @@ import os
 from urllib.parse import quote_plus
 
 
+DEFAULT_JWT_SECRET = "xts-allocator-dev-secret-change-in-prod"
+
+
 class Config:
     """Base configuration."""
     
@@ -31,7 +34,7 @@ class Config:
     POSTGRES_DB = os.environ.get("POSTGRES_DB", "xts_allocator")
     
     # JWT configuration
-    JWT_SECRET_KEY = os.environ.get("JWT_SECRET_KEY", "xts-allocator-dev-secret-change-in-prod")
+    JWT_SECRET_KEY = os.environ.get("JWT_SECRET_KEY", DEFAULT_JWT_SECRET)
     JWT_ALGORITHM = os.environ.get("JWT_ALGORITHM", "HS256")
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES = int(os.environ.get("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "480"))  # 8 hours
     JWT_REFRESH_TOKEN_EXPIRE_DAYS = int(os.environ.get("JWT_REFRESH_TOKEN_EXPIRE_DAYS", "30"))
@@ -106,7 +109,7 @@ class Config:
         issues = []
         
         # Check JWT secret in production
-        if not cls.DEBUG and cls.JWT_SECRET_KEY == "xts-allocator-dev-secret-change-in-prod":
+        if not cls.DEBUG and cls.JWT_SECRET_KEY == DEFAULT_JWT_SECRET:
             issues.append("WARNING: Using default JWT secret key in production!")
         
         # Check PostgreSQL password

@@ -123,7 +123,7 @@ class TestRateLimiter:
 class TestRateLimitingAPI:
     """Test rate limiting on actual API endpoints."""
     
-    def test_allocation_rate_limit_enforced(self, test_client, sample_devices, auth_headers_engineer):
+    def test_allocation_rate_limit_enforced(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test that allocation endpoint has rate limiting."""
         device = sample_devices[0]
         
@@ -139,7 +139,7 @@ class TestRateLimitingAPI:
             _, response = test_client.post("/allocate_slot", json={
                 "user": {"email": "user@example.com", "username": "user"},
                 "slot": {"id": device.id}
-            }, headers=auth_headers_engineer)
+            }, headers=as_user("user@example.com"))
             
             if response.status == 429:
                 rate_limited = True
@@ -154,7 +154,7 @@ class TestRateLimitingAPI:
         assert rate_limited == True
         assert success_count <= 30
     
-    def test_rate_limit_headers_present(self, test_client, sample_devices, auth_headers_engineer):
+    def test_rate_limit_headers_present(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test that rate limit headers are included in responses."""
         device = sample_devices[0]
         
@@ -165,14 +165,14 @@ class TestRateLimitingAPI:
         _, response = test_client.post("/allocate_slot", json={
             "user": {"email": "user@example.com", "username": "user"},
             "slot": {"id": device.id}
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("user@example.com"))
         
         # Check for rate limit headers
         assert "X-RateLimit-Limit" in response.headers
         assert "X-RateLimit-Remaining" in response.headers
         assert "X-RateLimit-Reset" in response.headers
     
-    def test_rate_limit_per_user(self, test_client, sample_devices, auth_headers_engineer):
+    def test_rate_limit_per_user(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test that rate limits are per-user, not global."""
         limiter = get_rate_limiter()
         limiter.reset()
@@ -185,18 +185,18 @@ class TestRateLimitingAPI:
             test_client.post("/allocate_slot", json={
                 "user": {"email": "userA@example.com", "username": "userA"},
                 "slot": {"id": device1.id}
-            }, headers=auth_headers_engineer)
+            }, headers=as_user("userA@example.com"))
         
         # User A should be rate limited
         _, responseA = test_client.post("/allocate_slot", json={
             "user": {"email": "userA@example.com", "username": "userA"},
             "slot": {"id": device1.id}
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("userA@example.com"))
         assert responseA.status == 429
         
         # User B should still be allowed (different user)
         _, responseB = test_client.post("/allocate_slot", json={
             "user": {"email": "userB@example.com", "username": "userB"},
             "slot": {"id": device2.id}
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("userB@example.com"))
         assert responseB.status in [200, 409]  # Should not be rate limited

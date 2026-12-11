@@ -284,6 +284,15 @@
     </div>
     
     <script>
+        // Every value from the server is escaped before it goes into HTML.
+        function esc(value) {
+            return String(value ?? '').replace(/[&<>"'`]/g, c => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;'
+            }[c]));
+        }
+        const STATES = ['free', 'allocated', 'testing', 'busy', 'resetting', 'maintenance', 'offline'];
+        function stateClass(state) { return STATES.includes(state) ? state : 'unknown'; }
+
         let allDevices = [];
         
         async function loadDevices() {
@@ -297,7 +306,7 @@
                 renderDevices(allDevices);
             } catch (error) {
                 document.getElementById('devicesContainer').innerHTML = 
-                    `<div class="error">Failed to load devices: ${error.message}</div>`;
+                    `<div class="error">Failed to load devices: ${esc(error.message)}</div>`;
             }
         }
         
@@ -356,17 +365,17 @@
             container.innerHTML = `
                 <div class="devices-grid">
                     ${devices.map(device => `
-                        <div class="device-card ${device.state}" onclick="showDeviceDetails(${device.id})">
+                        <div class="device-card ${stateClass(device.state)}" onclick="showDeviceDetails(${Number(device.id)})">
                             <div class="device-header">
-                                <div class="device-name">${device.rackName} - ${device.slotName}</div>
-                                <div class="device-state ${device.state}">${device.state}</div>
+                                <div class="device-name">${esc(device.rackName)} - ${esc(device.slotName)}</div>
+                                <div class="device-state ${stateClass(device.state)}">${esc(device.state)}</div>
                             </div>
                             <div class="device-info">
-                                ${device.platform ? `<div><strong>Platform:</strong> ${device.platform}</div>` : ''}
-                                ${device.owner_email ? `<div><strong>Owner:</strong> ${device.owner_email}</div>` : ''}
-                                ${device.allocation_type ? `<div><strong>Type:</strong> ${device.allocation_type}</div>` : ''}
+                                ${device.platform ? `<div><strong>Platform:</strong> ${esc(device.platform)}</div>` : ''}
+                                ${device.owner_email ? `<div><strong>Owner:</strong> ${esc(device.owner_email)}</div>` : ''}
+                                ${device.allocation_type ? `<div><strong>Type:</strong> ${esc(device.allocation_type)}</div>` : ''}
                                 ${device.allocation_expiry ? `<div><strong>Expires:</strong> ${new Date(device.allocation_expiry).toLocaleString()}</div>` : ''}
-                                ${device.tags ? `<div><strong>Tags:</strong> ${device.tags}</div>` : ''}
+                                ${device.tags ? `<div><strong>Tags:</strong> ${esc(device.tags)}</div>` : ''}
                             </div>
                         </div>
                     `).join('')}
@@ -375,7 +384,7 @@
         }
         
         function showDeviceDetails(deviceId) {
-            window.open(`/device/${deviceId}/usage_stats`, '_blank');
+            window.open(`/device/${Number(deviceId)}/usage_stats`, '_blank');
         }
         
         // Auto-refresh every 30 seconds

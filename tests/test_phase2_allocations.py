@@ -45,7 +45,7 @@ class TestPermanentAllocations:
         assert "allocation_expiry" not in data  # No expiry for permanent
         assert data["owner_email"] == "engineer@example.com"
     
-    def test_allocate_permanent_not_free(self, test_client, sample_devices, auth_headers_engineer):
+    def test_allocate_permanent_not_free(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test permanent allocation fails for non-free device."""
         device = sample_devices[0]
         
@@ -55,7 +55,7 @@ class TestPermanentAllocations:
             "slot": {"id": device.id},
             "duration": "1h"
         }
-        test_client.post("/allocate_slot", json=temp_request, headers=auth_headers_engineer)
+        test_client.post("/allocate_slot", json=temp_request, headers=as_user("user1@example.com"))
         
         # Try permanent allocation on allocated device
         perm_request = {

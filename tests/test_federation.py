@@ -76,7 +76,7 @@ def _fake_slave_server(payload_by_path, *, fail_with=None):
 class TestFederatedServers:
     """Test federated multi-server architecture."""
     
-    def test_register_server_new(self, test_client):
+    def test_register_server_new(self, test_client, auth_headers_admin):
         """Test registering a new slave server."""
         server_data = {
             "name": "slave-server-1",
@@ -88,7 +88,7 @@ class TestFederatedServers:
             }
         }
         
-        _, response = test_client.post("/register", json=server_data)
+        _, response = test_client.post("/register", json=server_data, headers=auth_headers_admin)
         
         assert response.status == 200
         data = response.json
@@ -97,7 +97,7 @@ class TestFederatedServers:
         assert data["name"] == "slave-server-1"
         assert data["status"] == "online"
     
-    def test_register_server_update_existing(self, test_client):
+    def test_register_server_update_existing(self, test_client, auth_headers_admin):
         """Test updating an existing registered server."""
         server_data = {
             "name": "slave-server-1",
@@ -106,7 +106,7 @@ class TestFederatedServers:
         }
         
         # Register first time
-        test_client.post("/register", json=server_data)
+        test_client.post("/register", json=server_data, headers=auth_headers_admin)
         
         # Update with new URL
         updated_data = {
@@ -115,24 +115,24 @@ class TestFederatedServers:
             "location": "Building B"
         }
         
-        _, response = test_client.post("/register", json=updated_data)
+        _, response = test_client.post("/register", json=updated_data, headers=auth_headers_admin)
         
         assert response.status == 200
         assert response.json["message"] == "Server registered successfully"
     
-    def test_register_server_missing_fields(self, test_client):
+    def test_register_server_missing_fields(self, test_client, auth_headers_admin):
         """Test server registration with missing required fields."""
         # Missing URL
         server_data = {
             "name": "slave-server-1"
         }
         
-        _, response = test_client.post("/register", json=server_data)
+        _, response = test_client.post("/register", json=server_data, headers=auth_headers_admin)
         
         assert response.status == 400
         assert "name and url are required" in response.json["error"]
     
-    def test_heartbeat_success(self, test_client):
+    def test_heartbeat_success(self, test_client, auth_headers_admin):
         """Test successful heartbeat from slave server."""
         # Register server first
         server_data = {
@@ -140,7 +140,7 @@ class TestFederatedServers:
             "url": "http://192.168.1.100:5000",
             "location": "Building A"
         }
-        test_client.post("/register", json=server_data)
+        test_client.post("/register", json=server_data, headers=auth_headers_admin)
         
         # Send heartbeat
         heartbeat_data = {
@@ -149,37 +149,37 @@ class TestFederatedServers:
             "status": "online"
         }
         
-        _, response = test_client.post("/heartbeat", json=heartbeat_data)
+        _, response = test_client.post("/heartbeat", json=heartbeat_data, headers=auth_headers_admin)
         
         assert response.status == 200
         data = response.json
         assert data["message"] == "Heartbeat received"
         assert data["status"] == "online"
     
-    def test_heartbeat_missing_name(self, test_client):
+    def test_heartbeat_missing_name(self, test_client, auth_headers_admin):
         """Test heartbeat without server name."""
         heartbeat_data = {
             "device_count": 25
         }
         
-        _, response = test_client.post("/heartbeat", json=heartbeat_data)
+        _, response = test_client.post("/heartbeat", json=heartbeat_data, headers=auth_headers_admin)
         
         assert response.status == 400
         assert "name is required" in response.json["error"]
     
-    def test_heartbeat_unregistered_server(self, test_client):
+    def test_heartbeat_unregistered_server(self, test_client, auth_headers_admin):
         """Test heartbeat from unregistered server."""
         heartbeat_data = {
             "name": "unknown-server",
             "device_count": 10
         }
         
-        _, response = test_client.post("/heartbeat", json=heartbeat_data)
+        _, response = test_client.post("/heartbeat", json=heartbeat_data, headers=auth_headers_admin)
         
         assert response.status == 404
         assert "not registered" in response.json["error"]
     
-    def test_list_servers(self, test_client):
+    def test_list_servers(self, test_client, auth_headers_admin):
         """Test listing all registered servers."""
         # Register multiple servers
         servers = [
@@ -188,7 +188,7 @@ class TestFederatedServers:
         ]
         
         for server in servers:
-            test_client.post("/register", json=server)
+            test_client.post("/register", json=server, headers=auth_headers_admin)
         
         _, response = test_client.get("/servers")
         
@@ -199,7 +199,7 @@ class TestFederatedServers:
         assert any(s["name"] == "slave-1" for s in data["servers"])
         assert any(s["name"] == "slave-2" for s in data["servers"])
     
-    def test_list_servers_filter_by_status(self, test_client):
+    def test_list_servers_filter_by_status(self, test_client, auth_headers_admin):
         """Test filtering servers by status."""
         # Register a server
         server_data = {
@@ -207,7 +207,7 @@ class TestFederatedServers:
             "url": "http://192.168.1.100:5000",
             "location": "Building A"
         }
-        test_client.post("/register", json=server_data)
+        test_client.post("/register", json=server_data, headers=auth_headers_admin)
         
         _, response = test_client.get("/servers?status=online")
         
@@ -215,7 +215,7 @@ class TestFederatedServers:
         data = response.json
         assert all(s["status"] == "online" for s in data["servers"])
     
-    def test_get_server_details(self, test_client):
+    def test_get_server_details(self, test_client, auth_headers_admin):
         """Test getting details for a specific server."""
         # Register server
         server_data = {
@@ -223,7 +223,7 @@ class TestFederatedServers:
             "url": "http://192.168.1.100:5000",
             "location": "Building A"
         }
-        _, reg_response = test_client.post("/register", json=server_data)
+        _, reg_response = test_client.post("/register", json=server_data, headers=auth_headers_admin)
         server_id = reg_response.json["server_id"]
         
         _, response = test_client.get(f"/servers/{server_id}")
@@ -237,14 +237,14 @@ class TestFederatedServers:
         assert "created_at" in data
         assert "updated_at" in data
     
-    def test_get_server_details_not_found(self, test_client):
+    def test_get_server_details_not_found(self, test_client, auth_headers_admin):
         """Test getting details for nonexistent server."""
         _, response = test_client.get("/servers/99999")
         
         assert response.status == 404
         assert "not found" in response.json["error"]
     
-    def test_get_server_devices_success(self, test_client, sample_devices):
+    def test_get_server_devices_success(self, test_client, sample_devices, auth_headers_admin):
         """Master proxies /list_slots to a slave and wraps the response."""
         slave_slots = [
             {"id": 1, "rackName": "Rack1", "slotName": "Slot1", "state": "free"}
@@ -252,7 +252,7 @@ class TestFederatedServers:
         with _fake_slave_server({"/list_slots": {"slots": slave_slots}}) as slave_url:
             _, reg_response = test_client.post("/register", json={
                 "name": "slave-1", "url": slave_url, "location": "Building A"
-            })
+            }, headers=auth_headers_admin)
             server_id = reg_response.json["server_id"]
 
             _, response = test_client.get(f"/servers/{server_id}/devices")
@@ -263,7 +263,7 @@ class TestFederatedServers:
         assert data["server_name"] == "slave-1"
         assert data["devices"] == slave_slots
 
-    def test_get_server_devices_unreachable(self, test_client):
+    def test_get_server_devices_unreachable(self, test_client, auth_headers_admin):
         """When the slave is unreachable, master returns 503 and marks the server unreachable."""
         # Bind-and-immediately-close a socket to grab an unused port, then point
         # the registered slave at it — the master's httpx call will get
@@ -278,7 +278,7 @@ class TestFederatedServers:
             "name": "slave-1",
             "url": f"http://127.0.0.1:{dead_port}",
             "location": "Building A",
-        })
+        }, headers=auth_headers_admin)
         server_id = reg_response.json["server_id"]
 
         _, response = test_client.get(f"/servers/{server_id}/devices")
@@ -290,7 +290,7 @@ class TestFederatedServers:
         _, details = test_client.get(f"/servers/{server_id}")
         assert details.json["status"] == "unreachable"
 
-    def test_list_federated_devices(self, test_client):
+    def test_list_federated_devices(self, test_client, auth_headers_admin):
         """/devices/federated aggregates /list_slots responses across online slaves."""
         with _fake_slave_server({"/list_slots": {"slots": [{"id": 1, "state": "free"}]}}) as url_a, \
              _fake_slave_server({"/list_slots": {"slots": [{"id": 2, "state": "allocated"}]}}) as url_b:
@@ -298,7 +298,7 @@ class TestFederatedServers:
                 ("slave-1", url_a, "Building A"),
                 ("slave-2", url_b, "Building B"),
             ):
-                test_client.post("/register", json={"name": name, "url": url, "location": location})
+                test_client.post("/register", json={"name": name, "url": url, "location": location}, headers=auth_headers_admin)
 
             _, response = test_client.get("/devices/federated")
 

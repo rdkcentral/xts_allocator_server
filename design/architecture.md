@@ -474,11 +474,12 @@ JWT, three roles, sliding-window rate limit per user email.
 | `engineer` | + allocate / dealloc / start_test / heartbeat / end_test / add_slot / update_slot. |
 | `admin` | + change_device_state (any FSM-legal transition), `/audit/*`, force-dealloc. |
 
-Demo users baked in for local dev are in [auth.py](../auth.py)
-(`admin@example.com / admin123`, `engineer@example.com / engineer123`,
-`viewer@example.com / viewer123`) — replace before production.
+Demo users exist only in development and test modes; production reads
+hashed users from `XTS_USERS_FILE` and refuses to start with the default
+JWT secret ([AUTHENTICATION.md](../AUTHENTICATION.md)). A body naming
+another user is refused unless the caller is an admin.
 
-Rate limit: 30 req/min/user-email on write endpoints, 60 read.
+Rate limit: 30 req/min per login on write endpoints, 60 read.
 Returns 429 with a `Retry-After` header on breach. State is
 process-local; tests reset between cases via fixture.
 

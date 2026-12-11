@@ -44,7 +44,6 @@ endpoint names here are the ground truth.
 
 import os
 
-import pytest
 import yaml
 
 
@@ -99,7 +98,7 @@ class TestAllocateSlotContract:
         # sample_devices includes a free platform=raspberry-pi device.
         _, response = test_client.post(
             "/allocate_slot",
-            json={"user": {"email": "contract@example.com"}, "slot": {"platform": "Cisco"}},
+            json={"user": {"email": "engineer@example.com"}, "slot": {"platform": "Cisco"}},
             headers=auth_headers_engineer,
         )
         assert response.status == 200, f"unexpected status: {response.text}"
@@ -122,7 +121,7 @@ class TestAllocateSlotContract:
         _, response = test_client.post(
             "/allocate_slot",
             json={
-                "user": {"email": "contract@example.com"},
+                "user": {"email": "engineer@example.com"},
                 "slot": {"platform": "platform-that-does-not-exist"},
             },
             headers=auth_headers_engineer,
@@ -135,7 +134,7 @@ class TestAllocateSlotContract:
     ):
         _, response = test_client.post(
             "/allocate_slot",
-            json={"user": {"email": "contract@example.com"}, "slot": {"id": 99999}},
+            json={"user": {"email": "engineer@example.com"}, "slot": {"id": 99999}},
             headers=auth_headers_engineer,
         )
         assert response.status == 404
@@ -152,7 +151,7 @@ class TestDeallocateSlotContract:
     ):
         _, alloc_response = test_client.post(
             "/allocate_slot",
-            json={"user": {"email": "contract@example.com"}, "slot": {"platform": "Cisco"}},
+            json={"user": {"email": "engineer@example.com"}, "slot": {"platform": "Cisco"}},
             headers=auth_headers_engineer,
         )
         assert alloc_response.status == 200
@@ -160,7 +159,7 @@ class TestDeallocateSlotContract:
 
         _, dealloc_response = test_client.post(
             "/deallocate_slot",
-            json={"user": {"email": "contract@example.com"}, "slot": {"id": slot_id}},
+            json={"user": {"email": "engineer@example.com"}, "slot": {"id": slot_id}},
             headers=auth_headers_engineer,
         )
         assert dealloc_response.status == 200, f"unexpected: {dealloc_response.text}"
@@ -205,7 +204,7 @@ class TestBoxStatusCompactEndpoint:
         # Allocate then start a test so there is an active TestExecution.
         test_client.post(
             "/allocate_slot",
-            json={"user": {"email": "poll@example.com"}, "slot": {"id": device_id}},
+            json={"user": {"email": "engineer@example.com"}, "slot": {"id": device_id}},
             headers=auth_headers_engineer,
         )
         _, start_response = test_client.post(
@@ -214,7 +213,7 @@ class TestBoxStatusCompactEndpoint:
                 "device_id": device_id,
                 "test_name": "smoke",
                 "test_suite": "contract",
-                "user_email": "poll@example.com",
+                "user_email": "engineer@example.com",
             },
             headers=auth_headers_engineer,
         )

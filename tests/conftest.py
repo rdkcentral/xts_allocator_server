@@ -102,6 +102,15 @@ def auth_headers_engineer():
 
 
 @pytest.fixture
+def as_user():
+    """Headers logging in as the given engineer: the server only lets a
+    caller act as themselves (admins excepted)."""
+    def headers(email, role=ROLE_ENGINEER):
+        return {"Authorization": f"Bearer {generate_token(email, role)}"}
+    return headers
+
+
+@pytest.fixture
 def auth_headers_admin():
     """Generate Authorization header for admin role."""
     token = generate_token("admin@example.com", ROLE_ADMIN)

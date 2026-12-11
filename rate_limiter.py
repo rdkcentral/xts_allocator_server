@@ -27,6 +27,7 @@ Implements simple in-memory rate limiting using a sliding window approach.
 For production, consider Redis-backed rate limiting for distributed deployments.
 """
 
+import os
 from datetime import datetime, timedelta, timezone
 from collections import defaultdict, deque
 from functools import wraps
@@ -139,11 +140,7 @@ def rate_limit(max_requests=100, window_seconds=60, identifier_fn=None):
             if identifier_fn:
                 identifier = identifier_fn(request)
             else:
-                # Use IP address from request
-                identifier = request.ip
-                # If behind proxy, use X-Forwarded-For
-                if "X-Forwarded-For" in request.headers:
-                    identifier = request.headers["X-Forwarded-For"].split(",")[0].strip()
+                identifier = client_ip(request)
             
             # Check rate limit
             allowed, remaining, reset_time = _rate_limiter.is_allowed(
@@ -186,13 +183,19 @@ def get_rate_limiter():
     return _rate_limiter
 
 
-def user_email_identifier(request):
-    """Extract user email from request JSON for rate limiting."""
-    try:
-        data = request.json
-        if data and "user" in data and "email" in data["user"]:
-            return data["user"]["email"]
-    except Exception:
-        # Malformed body / non-JSON / missing keys — fall through to IP-based identification.
-        pass
+def client_ip(request):
+    """The caller's address. X-Forwarded-For counts only when XTS_TRUST_PROXY=true,
+    because any client can set that header."""
+    if os.environ.get("XTS_TRUST_PROXY", "false").lower() == "true":
+        forwarded = request.headers.get("X-Forwarded-For")
+        if forwarded:
+            return forwarded.split(",")[0].strip()
     return request.ip
+
+
+def user_email_identifier(request):
+    """Rate-limit by the logged-in user, never by an email the body names."""
+    user = getattr(request.ctx, "user", None)
+    if isinstance(user, dict) and user.get("email"):
+        return f"user:{user['email']}"
+    return client_ip(request)

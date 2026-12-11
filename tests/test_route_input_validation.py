@@ -179,46 +179,49 @@ class TestUsageRoutesInputValidation:
 class TestFederationRoutesInputValidation:
     """POST /register, /heartbeat and GET /servers."""
 
-    def test_register_missing_both_required(self, test_client):
+    def test_register_missing_both_required(self, test_client, auth_headers_admin):
         """Empty payload returns 400 (existing behaviour — guard against regression)."""
-        _, response = test_client.post("/register", json={})
+        _, response = test_client.post("/register", json={}, headers=auth_headers_admin)
         assert response.status == 400
         assert "name and url are required" in response.json["error"]
 
-    def test_register_oversized_name(self, test_client):
+    def test_register_oversized_name(self, test_client, auth_headers_admin):
         """Massive name string must not 500 the registration endpoint."""
         _, response = test_client.post(
             "/register",
             json={"name": _HUGE, "url": "http://example.com:5000", "location": "X"},
+            headers=auth_headers_admin,
         )
         assert response.status != 500, f"register 500'd on huge name: {response.text}"
 
-    def test_register_malformed_url(self, test_client):
-        """A non-URL string should not crash the route (currently no URL validation)."""
+    def test_register_malformed_url(self, test_client, auth_headers_admin):
+        """A non-URL string is refused with 400."""
         _, response = test_client.post(
             "/register",
             json={"name": "slave-x", "url": "not even a url", "location": "X"},
+            headers=auth_headers_admin,
         )
-        # Either 400 (validated) or 200 (accepted-and-stored). 500 = bug.
-        assert response.status != 500
+        assert response.status == 400
+        assert "http" in response.json["error"]
 
-    def test_heartbeat_missing_name(self, test_client):
+    def test_heartbeat_missing_name(self, test_client, auth_headers_admin):
         """Heartbeat without name returns 400."""
-        _, response = test_client.post("/heartbeat", json={"device_count": 10})
+        _, response = test_client.post("/heartbeat", json={"device_count": 10}, headers=auth_headers_admin)
         assert response.status == 400
 
-    def test_heartbeat_wrong_type_for_device_count(self, test_client):
+    def test_heartbeat_wrong_type_for_device_count(self, test_client, auth_headers_admin):
         """device_count is read with `data.get(..., 0)` — a list must not crash."""
         test_client.post("/register", json={
             "name": "slave-x", "url": "http://example.com:5000", "location": "X"
-        })
+        }, headers=auth_headers_admin)
         _, response = test_client.post(
             "/heartbeat",
             json={"name": "slave-x", "device_count": ["not", "a", "number"]},
+            headers=auth_headers_admin,
         )
         assert response.status != 500
 
-    def test_list_servers_status_filter_oversized(self, test_client):
+    def test_list_servers_status_filter_oversized(self, test_client, auth_headers_admin):
         """GET /servers?status=<huge> must not crash even though it's just a filter."""
         _, response = test_client.get(f"/servers?status={_OVERSIZED_QUERY}")
         assert response.status != 500

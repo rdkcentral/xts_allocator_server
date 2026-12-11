@@ -27,7 +27,7 @@
 class TestConcurrentAllocations:
     """Test concurrent allocation scenarios to detect race conditions."""
     
-    def test_sequential_double_allocation_prevented(self, test_client, sample_devices, auth_headers_engineer):
+    def test_sequential_double_allocation_prevented(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test that two users cannot allocate the same device sequentially."""
         device = sample_devices[0]
         
@@ -35,20 +35,20 @@ class TestConcurrentAllocations:
         _, response1 = test_client.post("/allocate_slot", json={
             "user": {"email": "user1@example.com", "username": "user1"},
             "slot": {"id": device.id}
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("user1@example.com"))
         assert response1.status == 200
         
         # Second user tries to allocate same device
         _, response2 = test_client.post("/allocate_slot", json={
             "user": {"email": "user2@example.com", "username": "user2"},
             "slot": {"id": device.id}
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("user2@example.com"))
         
         # Should fail with 409 Conflict
         assert response2.status == 409
         assert "not free" in response2.json["message"].lower()
     
-    def test_allocation_query_uses_current_state(self, test_client, sample_devices, auth_headers_engineer):
+    def test_allocation_query_uses_current_state(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Verify allocation queries check current device state from database."""
         device = sample_devices[0]
         
@@ -56,7 +56,7 @@ class TestConcurrentAllocations:
         _, response1 = test_client.post("/allocate_slot", json={
             "user": {"email": "user1@example.com", "username": "user1"},
             "slot": {"id": device.id}
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("user1@example.com"))
         assert response1.status == 200
         
         # Query device list - should show allocated
@@ -69,7 +69,7 @@ class TestConcurrentAllocations:
         _, response2 = test_client.post("/allocate_slot", json={
             "user": {"email": "user2@example.com", "username": "user2"},
             "slot": {"id": device.id}
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("user2@example.com"))
         assert response2.status == 409
     
     def test_state_machine_prevents_invalid_transitions(self, test_client, sample_devices, auth_headers_admin):
@@ -91,14 +91,14 @@ class TestConcurrentAllocations:
         device_state = next(d for d in list_response.json["slots"] if d["id"] == device.id)
         assert device_state["state"] == "free"
     
-    def test_multiple_sequential_allocations_different_devices(self, test_client, sample_devices, auth_headers_engineer):
+    def test_multiple_sequential_allocations_different_devices(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test rapid sequential allocations of different devices."""
         # Allocate first 3 devices rapidly
         for i, device in enumerate(sample_devices[:3]):
             _, response = test_client.post("/allocate_slot", json={
                 "user": {"email": f"user{i}@example.com", "username": f"user{i}"},
                 "slot": {"id": device.id}
-            }, headers=auth_headers_engineer)
+            }, headers=as_user(f"user{i}@example.com"))
             assert response.status == 200, f"Failed to allocate device {device.id}"
         
         # Verify all 3 allocated
@@ -111,7 +111,7 @@ class TestConcurrentAllocations:
 class TestDatabaseTransactionIntegrity:
     """Test database transaction behavior and rollback handling."""
     
-    def test_failed_allocation_rolls_back_cleanly(self, test_client, sample_devices, auth_headers_engineer):
+    def test_failed_allocation_rolls_back_cleanly(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test that failed allocations don't leave partial data."""
         device = sample_devices[0]
 
@@ -119,7 +119,7 @@ class TestDatabaseTransactionIntegrity:
         _, response = test_client.post("/allocate_slot", json={
             "user": {"email": "test@example.com"},  # Missing username (some routes may require it)
             "slot": {"id": 99999}  # Non-existent device
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("test@example.com"))
         
         # Should fail with 404
         assert response.status == 404
@@ -129,7 +129,7 @@ class TestDatabaseTransactionIntegrity:
         device_check = next(d for d in list_response.json["slots"] if d["id"] == device.id)
         assert device_check["state"] == "free"  # Should remain in original state
     
-    def test_allocation_history_created_atomically(self, test_client, sample_devices, auth_headers_engineer):
+    def test_allocation_history_created_atomically(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test that allocation history is created in same transaction as device update."""
         device = sample_devices[0]
         
@@ -137,7 +137,7 @@ class TestDatabaseTransactionIntegrity:
         _, alloc_response = test_client.post("/allocate_slot", json={
             "user": {"email": "user@example.com", "username": "user", "name": "Test User"},
             "slot": {"id": device.id}
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("user@example.com"))
         assert alloc_response.status == 200
         
         # Check allocation history exists
@@ -148,7 +148,7 @@ class TestDatabaseTransactionIntegrity:
         assert history[0]["email"] == "user@example.com"
         assert history[0]["device_id"] == device.id
     
-    def test_deallocation_without_allocation_fails(self, test_client, sample_devices, auth_headers_engineer):
+    def test_deallocation_without_allocation_fails(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test that deallocating a free device fails gracefully."""
         device = sample_devices[0]
         
@@ -156,7 +156,7 @@ class TestDatabaseTransactionIntegrity:
         _, response = test_client.post("/deallocate_slot", json={
             "user": {"email": "user@example.com"},
             "slot": {"id": device.id}
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("user@example.com"))
         
         # Should fail (device not allocated) - may succeed if route doesn't validate state
         # Just verify device remains free
@@ -164,7 +164,7 @@ class TestDatabaseTransactionIntegrity:
         device_check = next(d for d in list_check.json["slots"] if d["id"] == device.id)
         assert device_check["state"] == "free"
     
-    def test_state_transition_atomic_with_timestamp(self, test_client, sample_devices, auth_headers_engineer, auth_headers_admin):
+    def test_state_transition_atomic_with_timestamp(self, test_client, sample_devices, auth_headers_engineer, auth_headers_admin, as_user):
         """Test that state transitions update state and timestamp atomically."""
         device = sample_devices[0]
         
@@ -172,7 +172,7 @@ class TestDatabaseTransactionIntegrity:
         _, alloc_response = test_client.post("/allocate_slot", json={
             "user": {"email": "user@example.com", "username": "user"},
             "slot": {"id": device.id}
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("user@example.com"))
         
         # Get device details
         _, list_response = test_client.get("/list_slots")
@@ -201,7 +201,7 @@ class TestDatabaseTransactionIntegrity:
 class TestStateConsistency:
     """Test that device state remains consistent across operations."""
     
-    def test_device_owner_cleared_on_deallocation(self, test_client, sample_devices, auth_headers_engineer):
+    def test_device_owner_cleared_on_deallocation(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test that owner_email is properly cleared on deallocation."""
         device = sample_devices[0]
         
@@ -209,7 +209,7 @@ class TestStateConsistency:
         test_client.post("/allocate_slot", json={
             "user": {"email": "user@example.com", "username": "user"},
             "slot": {"id": device.id}
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("user@example.com"))
         
         # Verify owner set
         _, list1 = test_client.get("/list_slots")
@@ -220,7 +220,7 @@ class TestStateConsistency:
         test_client.post("/deallocate_slot", json={
             "user": {"email": "user@example.com"},
             "slot": {"id": device.id}
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("user@example.com"))
         
         # Verify owner cleared
         _, list2 = test_client.get("/list_slots")
@@ -229,7 +229,7 @@ class TestStateConsistency:
         owner = device2.get("owner_email")
         assert owner is None or owner == ""
     
-    def test_allocation_expiry_set_for_temporary(self, test_client, sample_devices, auth_headers_engineer):
+    def test_allocation_expiry_set_for_temporary(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test that temporary allocations have expiry timestamp."""
         device = sample_devices[0]
         
@@ -238,7 +238,7 @@ class TestStateConsistency:
             "user": {"email": "user@example.com", "username": "user"},
             "slot": {"id": device.id},
             "duration": "30m"
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("user@example.com"))
         assert response.status == 200
         
         # Check device has expiry
@@ -248,7 +248,7 @@ class TestStateConsistency:
         assert device_check.get("allocation_expiry") is not None
         assert device_check.get("allocation_type") == "temporary"
     
-    def test_permanent_allocation_no_expiry(self, test_client, sample_devices, auth_headers_engineer):
+    def test_permanent_allocation_no_expiry(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test that permanent allocations don't have expiry."""
         device = sample_devices[0]
         
@@ -256,7 +256,7 @@ class TestStateConsistency:
         _, response = test_client.post("/allocate_permanent", json={
             "user": {"email": "user@example.com", "username": "user"},
             "slot": {"id": device.id}
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("user@example.com"))
         assert response.status == 200
         
         # Check device has no expiry

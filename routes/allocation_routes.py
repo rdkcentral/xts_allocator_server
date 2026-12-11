@@ -753,6 +753,8 @@ async def get_allocation_history(request):
         session.close()
 
 @allocation_routes.post("/allocate_permanent")
+@require_auth(ROLE_ENGINEER)
+@rate_limit(max_requests=30, window_seconds=60, identifier_fn=user_email_identifier)
 async def allocate_permanent(request):
     """
     Allocate a device permanently to a user (no expiry).

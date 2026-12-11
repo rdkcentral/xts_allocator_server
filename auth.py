@@ -25,6 +25,9 @@ JWT authentication middleware for XTS Allocator Server.
 Provides token generation, validation, and role-based access control.
 """
 
+import hashlib
+import hmac
+import json
 import jwt
 import os
 from datetime import datetime, timedelta, timezone
@@ -43,11 +46,13 @@ def get_audit_log():
         _audit_log = _al
     return _audit_log
 
-# JWT Configuration
-SECRET_KEY = os.environ.get("JWT_SECRET_KEY", "xts-allocator-dev-secret-change-in-prod")
-ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 8  # 8 hours
-REFRESH_TOKEN_EXPIRE_DAYS = 30
+# JWT configuration comes from config.py, so JWT_* settings apply.
+from config import Config, DEFAULT_JWT_SECRET
+
+SECRET_KEY = Config.JWT_SECRET_KEY
+ALGORITHM = Config.JWT_ALGORITHM
+ACCESS_TOKEN_EXPIRE_MINUTES = Config.JWT_ACCESS_TOKEN_EXPIRE_MINUTES
+REFRESH_TOKEN_EXPIRE_DAYS = Config.JWT_REFRESH_TOKEN_EXPIRE_DAYS
 
 # User roles
 ROLE_ADMIN = "admin"
@@ -199,7 +204,8 @@ def require_auth(required_role: str = None):
                 if user_level < required_level:
                     # Log unauthorized access attempt
                     audit = get_audit_log()
-                    source_ip = request.headers.get("X-Forwarded-For", request.ip).split(",")[0].strip()
+                    from rate_limiter import client_ip
+                    source_ip = client_ip(request)
                     audit.log_unauthorized_access(
                         endpoint=request.path,
                         user_email=payload.get("email"),
@@ -218,6 +224,15 @@ def require_auth(required_role: str = None):
                 "email": payload.get("email"),
                 "role": user_role
             }
+
+            # The login decides who is acting: a body naming another user
+            # is refused unless the caller is an admin.
+            claimed = claimed_emails(request)
+            if user_role != ROLE_ADMIN and any(e != payload.get("email") for e in claimed):
+                return sanic_json({
+                    "error": "Forbidden",
+                    "message": "The user in the request must be the logged-in user"
+                }, status=403)
             
             # Call original function
             response = await f(request, *args, **kwargs)
@@ -255,24 +270,88 @@ def is_engineer_or_admin(request) -> bool:
     return role in [ROLE_ENGINEER, ROLE_ADMIN]
 
 
-# Demo user database (replace with real database)
+# Demo users exist only in development and test modes; production reads
+# hashed users from XTS_USERS_FILE (see AUTHENTICATION.md).
 DEMO_USERS = {
-    "admin@example.com": {
-        "password": "admin123",  # In production: use bcrypt hashed passwords
-        "role": ROLE_ADMIN,
-        "name": "Admin User"
-    },
-    "engineer@example.com": {
-        "password": "engineer123",
-        "role": ROLE_ENGINEER,
-        "name": "Test Engineer"
-    },
-    "viewer@example.com": {
-        "password": "viewer123",
-        "role": ROLE_READONLY,
-        "name": "Read-Only Viewer"
-    }
+    "admin@example.com": {"password": "admin123", "role": ROLE_ADMIN, "name": "Admin User"},
+    "engineer@example.com": {"password": "engineer123", "role": ROLE_ENGINEER, "name": "Test Engineer"},
+    "viewer@example.com": {"password": "viewer123", "role": ROLE_READONLY, "name": "Read-Only Viewer"},
 }
+
+_PBKDF2_ITERATIONS = 600_000
+
+
+def hash_password(password: str, salt: bytes = None, iterations: int = _PBKDF2_ITERATIONS) -> str:
+    """Return a 'pbkdf2_sha256$<iterations>$<salt hex>$<hash hex>' string."""
+    salt = salt or os.urandom(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, iterations)
+    return f"pbkdf2_sha256${iterations}${salt.hex()}${digest.hex()}"
+
+
+def check_password(password: str, stored: str) -> bool:
+    """Check a password against a hash_password() string."""
+    try:
+        scheme, iterations, salt, digest = stored.split("$")
+        if scheme != "pbkdf2_sha256":
+            return False
+        candidate = hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), int(iterations))
+    except (ValueError, AttributeError):
+        return False
+    return hmac.compare_digest(candidate.hex(), digest)
+
+
+def demo_users_enabled() -> bool:
+    """Demo users are only for development and test modes."""
+    return Config.MODE in ("development", "test")
+
+
+def load_users() -> dict:
+    """Users from XTS_USERS_FILE: {email: {password_hash, role, name}}."""
+    path = os.environ.get("XTS_USERS_FILE")
+    if not path:
+        return {}
+    try:
+        with open(path, encoding="utf-8") as fh:
+            users = json.load(fh)
+    except (OSError, ValueError) as e:
+        logger.error(f"Cannot read users file {path}: {e}")
+        return {}
+    return {e: u for e, u in users.items() if isinstance(u, dict) and u.get("role") in VALID_ROLES}
+
+
+def check_startup_security() -> list:
+    """Problems that must stop the server starting in production mode."""
+    if Config.MODE != "production":
+        return []
+    problems = []
+    if Config.JWT_SECRET_KEY == DEFAULT_JWT_SECRET:
+        problems.append("JWT_SECRET_KEY is the default; set a secret of your own")
+    if not load_users():
+        problems.append("XTS_USERS_FILE names no users; production has no demo users")
+    return problems
+
+
+def claimed_emails(request) -> list:
+    """Emails a JSON body names as the acting user ('user.email' or 'user_email')."""
+    try:
+        data = request.json
+    except Exception:
+        return []
+    if not isinstance(data, dict):
+        return []
+    found = []
+    user = data.get("user")
+    if isinstance(user, dict) and user.get("email"):
+        found.append(user["email"])
+    if data.get("user_email"):
+        found.append(data["user_email"])
+    return found
+
+
+def acts_for(request, email: str) -> bool:
+    """True when the logged-in caller is that user, or an admin."""
+    user = get_user_from_request(request) or {}
+    return user.get("role") == ROLE_ADMIN or (bool(email) and user.get("email") == email)
 
 
 def authenticate_user(email: str, password: str) -> dict:
@@ -281,21 +360,17 @@ def authenticate_user(email: str, password: str) -> dict:
     
     Args:
         email: User email
-        password: User password (plain text - compare with hashed in production)
+        password: User password, checked against XTS_USERS_FILE hashes or,
+                  in development and test modes only, the demo users
         
     Returns:
         User dict if authenticated, None otherwise
     """
-    user = DEMO_USERS.get(email)
-    if not user:
-        return None
-    
-    # In production: use bcrypt.checkpw(password.encode(), user['password_hash'])
-    if user["password"] == password:
-        return {
-            "email": email,
-            "role": user["role"],
-            "name": user["name"]
-        }
-    
+    stored = load_users().get(email)
+    if stored and check_password(password, stored.get("password_hash", "")):
+        return {"email": email, "role": stored["role"], "name": stored.get("name", email)}
+    if demo_users_enabled():
+        demo = DEMO_USERS.get(email)
+        if demo and hmac.compare_digest(demo["password"], password):
+            return {"email": email, "role": demo["role"], "name": demo["name"]}
     return None

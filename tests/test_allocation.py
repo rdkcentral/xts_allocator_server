@@ -27,7 +27,7 @@
 class TestAllocation:
     """Test allocation functionality."""
     
-    def test_allocate_by_id_success(self, test_client, sample_devices, auth_headers_engineer):
+    def test_allocate_by_id_success(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test successful allocation by device ID."""
         request, response = test_client.post(
             "/allocate_slot",
@@ -40,7 +40,7 @@ class TestAllocation:
                 "slot": {"id": sample_devices[0].id},
                 "duration": "2h"
             },
-            headers=auth_headers_engineer
+            headers=as_user("test@example.com")
         )
         
         assert response.status == 200
@@ -53,7 +53,7 @@ class TestAllocation:
         assert data["duration_minutes"] == 120
         assert "allocation_history_id" in data
     
-    def test_allocate_by_platform_success(self, test_client, sample_devices, auth_headers_engineer):
+    def test_allocate_by_platform_success(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test successful allocation by platform."""
         request, response = test_client.post(
             "/allocate_slot",
@@ -61,7 +61,7 @@ class TestAllocation:
                 "user": {"email": "user@example.com"},
                 "slot": {"platform": "Dell"}
             },
-            headers=auth_headers_engineer
+            headers=as_user("user@example.com")
         )
         
         assert response.status == 200
@@ -71,7 +71,7 @@ class TestAllocation:
         assert data["state"] == "allocated"
         assert data["owner_email"] == "user@example.com"
 
-    def test_allocate_by_target_id_slot_match(self, test_client, sample_devices, auth_headers_engineer):
+    def test_allocate_by_target_id_slot_match(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test allocation by explicit target_id rack/slot."""
         _, response = test_client.post(
             "/allocate_slot",
@@ -79,7 +79,7 @@ class TestAllocation:
                 "user": {"email": "user@example.com"},
                 "slot": {"target_id": "Cisco@TestRack1/Slot1"}
             },
-            headers=auth_headers_engineer
+            headers=as_user("user@example.com")
         )
 
         assert response.status == 200
@@ -88,7 +88,7 @@ class TestAllocation:
         assert data["target_id"] == "Cisco@TestRack1/Slot1"
         assert data["state"] == "allocated"
 
-    def test_allocate_by_target_id_platform_fallback(self, test_client, sample_devices, auth_headers_engineer):
+    def test_allocate_by_target_id_platform_fallback(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test target_id fallback to platform when slot lookup does not match."""
         _, response = test_client.post(
             "/allocate_slot",
@@ -96,7 +96,7 @@ class TestAllocation:
                 "user": {"email": "user@example.com"},
                 "slot": {"target_id": "Dell"}
             },
-            headers=auth_headers_engineer
+            headers=as_user("user@example.com")
         )
 
         assert response.status == 200
@@ -104,7 +104,7 @@ class TestAllocation:
         assert data["slot_id"] == sample_devices[1].id
         assert data["target_id"] == "Dell@TestRack2/Slot2"
 
-    def test_allocate_by_platform_and_tags(self, test_client, sample_devices, auth_headers_engineer):
+    def test_allocate_by_platform_and_tags(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test allocation by platform with tag filtering."""
         request, response = test_client.post(
             "/allocate_slot",
@@ -115,7 +115,7 @@ class TestAllocation:
                     "tags": ["network"]
                 }
             },
-            headers=auth_headers_engineer
+            headers=as_user("user@example.com")
         )
         
         assert response.status == 200
@@ -124,7 +124,7 @@ class TestAllocation:
         assert data["slot_id"] in [sample_devices[0].id, sample_devices[3].id]
         assert "network" in sample_devices[0].tags  # Verify the device has the tag
     
-    def test_allocate_already_allocated(self, test_client, sample_devices, auth_headers_engineer):
+    def test_allocate_already_allocated(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test allocation of already allocated device."""
         # First allocation
         test_client.post(
@@ -133,7 +133,7 @@ class TestAllocation:
                 "user": {"email": "user1@example.com"},
                 "slot": {"id": sample_devices[0].id}
             },
-            headers=auth_headers_engineer
+            headers=as_user("user1@example.com")
         )
         
         # Second allocation attempt
@@ -143,13 +143,13 @@ class TestAllocation:
                 "user": {"email": "user2@example.com"},
                 "slot": {"id": sample_devices[0].id}
             },
-            headers=auth_headers_engineer
+            headers=as_user("user2@example.com")
         )
         
         assert response.status == 409
         assert "not free" in response.json["message"]
     
-    def test_allocate_nonexistent_device(self, test_client, sample_devices, auth_headers_engineer):
+    def test_allocate_nonexistent_device(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test allocation of non-existent device."""
         request, response = test_client.post(
             "/allocate_slot",
@@ -157,13 +157,13 @@ class TestAllocation:
                 "user": {"email": "user@example.com"},
                 "slot": {"id": 99999}
             },
-            headers=auth_headers_engineer
+            headers=as_user("user@example.com")
         )
         
         assert response.status == 404
         assert "not found" in response.json["message"]
     
-    def test_allocate_no_matching_criteria(self, test_client, sample_devices, auth_headers_engineer):
+    def test_allocate_no_matching_criteria(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test allocation when no devices match criteria."""
         request, response = test_client.post(
             "/allocate_slot",
@@ -171,13 +171,13 @@ class TestAllocation:
                 "user": {"email": "user@example.com"},
                 "slot": {"platform": "NonExistent"}
             },
-            headers=auth_headers_engineer
+            headers=as_user("user@example.com")
         )
         
         assert response.status == 200
         assert response.json["message"] == "No free slot matches the criteria"
     
-    def test_allocate_invalid_duration(self, test_client, sample_devices, auth_headers_engineer):
+    def test_allocate_invalid_duration(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test allocation with invalid duration format."""
         request, response = test_client.post(
             "/allocate_slot",
@@ -186,13 +186,13 @@ class TestAllocation:
                 "slot": {"id": sample_devices[0].id},
                 "duration": "invalid"
             },
-            headers=auth_headers_engineer
+            headers=as_user("user@example.com")
         )
         
         assert response.status == 400
         assert "Invalid duration format" in response.json["error"]
     
-    def test_allocate_duration_too_long(self, test_client, sample_devices, auth_headers_engineer):
+    def test_allocate_duration_too_long(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test allocation with duration exceeding maximum."""
         request, response = test_client.post(
             "/allocate_slot",
@@ -201,13 +201,13 @@ class TestAllocation:
                 "slot": {"id": sample_devices[0].id},
                 "duration": "20000m"  # Over 1 week
             },
-            headers=auth_headers_engineer
+            headers=as_user("user@example.com")
         )
         
         assert response.status == 400
         assert "Duration must be between" in response.json["error"]
     
-    def test_allocate_missing_criteria(self, test_client, sample_devices, auth_headers_engineer):
+    def test_allocate_missing_criteria(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test allocation without id or platform."""
         request, response = test_client.post(
             "/allocate_slot",
@@ -215,7 +215,7 @@ class TestAllocation:
                 "user": {"email": "user@example.com"},
                 "slot": {}
             },
-            headers=auth_headers_engineer
+            headers=as_user("user@example.com")
         )
         
         assert response.status == 400
@@ -225,7 +225,7 @@ class TestAllocation:
 class TestDeallocation:
     """Test deallocation functionality."""
     
-    def test_deallocate_success(self, test_client, sample_devices, auth_headers_engineer):
+    def test_deallocate_success(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test successful deallocation."""
         # First allocate
         request, response = test_client.post(
@@ -234,7 +234,7 @@ class TestDeallocation:
                 "user": {"email": "test@example.com"},
                 "slot": {"id": sample_devices[0].id}
             },
-            headers=auth_headers_engineer
+            headers=as_user("test@example.com")
         )
         assert response.status == 200
         
@@ -245,13 +245,13 @@ class TestDeallocation:
                 "user": {"email": "test@example.com"},
                 "slot": {"id": sample_devices[0].id}
             },
-            headers=auth_headers_engineer
+            headers=as_user("test@example.com")
         )
         
         assert response.status == 200
         assert "deallocated successfully" in response.json["message"] or "free" in response.json["message"]
     
-    def test_deallocate_unauthorized(self, test_client, sample_devices, auth_headers_engineer):
+    def test_deallocate_unauthorized(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test deallocation by different user."""
         # Allocate with user1
         test_client.post(
@@ -260,7 +260,7 @@ class TestDeallocation:
                 "user": {"email": "user1@example.com"},
                 "slot": {"id": sample_devices[0].id}
             },
-            headers=auth_headers_engineer
+            headers=as_user("user1@example.com")
         )
         
         # Try to deallocate with user2
@@ -270,13 +270,13 @@ class TestDeallocation:
                 "user": {"email": "user2@example.com"},
                 "slot": {"id": sample_devices[0].id}
             },
-            headers=auth_headers_engineer
+            headers=as_user("user2@example.com")
         )
         
         assert response.status == 403
         assert "Unauthorized" in response.json["message"]
     
-    def test_deallocate_nonexistent_device(self, test_client, sample_devices, auth_headers_engineer):
+    def test_deallocate_nonexistent_device(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test deallocation of non-existent device."""
         request, response = test_client.post(
             "/deallocate_slot",
@@ -284,7 +284,7 @@ class TestDeallocation:
                 "user": {"email": "user@example.com"},
                 "slot": {"id": 99999}
             },
-            headers=auth_headers_engineer
+            headers=as_user("user@example.com")
         )
         
         assert response.status == 404
@@ -294,7 +294,7 @@ class TestDeallocation:
 class TestBorrowing:
     """Test borrowing and returning permanently assigned boxes."""
 
-    def test_borrow_and_return_permanent_box_success(self, test_client, sample_devices, auth_headers_engineer):
+    def test_borrow_and_return_permanent_box_success(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Borrow a permanently assigned device and return it to original owner."""
         device_id = sample_devices[0].id
 
@@ -305,7 +305,7 @@ class TestBorrowing:
                 "user": {"email": "owner@example.com"},
                 "slot": {"id": device_id}
             },
-            headers=auth_headers_engineer
+            headers=as_user("owner@example.com")
         )
         assert response.status == 200
 
@@ -318,7 +318,7 @@ class TestBorrowing:
                 "duration": "2h",
                 "reason": "owner away"
             },
-            headers=auth_headers_engineer
+            headers=as_user("borrower@example.com")
         )
         assert response.status == 200
         data = response.json
@@ -333,14 +333,14 @@ class TestBorrowing:
                 "user": {"email": "borrower@example.com"},
                 "slot": {"id": device_id}
             },
-            headers=auth_headers_engineer
+            headers=as_user("borrower@example.com")
         )
         assert response.status == 200
         data = response.json
         assert data["owner_email"] == "owner@example.com"
         assert data["allocation_type"] == "permanent"
 
-    def test_borrow_free_slot_rejected(self, test_client, sample_devices, auth_headers_engineer):
+    def test_borrow_free_slot_rejected(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Cannot borrow a free slot; must allocate instead."""
         device_id = sample_devices[0].id
 
@@ -351,13 +351,13 @@ class TestBorrowing:
                 "slot": {"id": device_id},
                 "duration": "1h"
             },
-            headers=auth_headers_engineer
+            headers=as_user("borrower@example.com")
         )
 
         assert response.status == 409
         assert "is free" in response.json["message"]
 
-    def test_return_borrowed_slot_unauthorized(self, test_client, sample_devices, auth_headers_engineer):
+    def test_return_borrowed_slot_unauthorized(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Only current borrower (or admin) can return a borrowed slot."""
         device_id = sample_devices[0].id
 
@@ -368,7 +368,7 @@ class TestBorrowing:
                 "user": {"email": "owner@example.com"},
                 "slot": {"id": device_id}
             },
-            headers=auth_headers_engineer
+            headers=as_user("owner@example.com")
         )
         test_client.post(
             "/borrow_slot",
@@ -376,7 +376,7 @@ class TestBorrowing:
                 "user": {"email": "borrower@example.com"},
                 "slot": {"id": device_id}
             },
-            headers=auth_headers_engineer
+            headers=as_user("borrower@example.com")
         )
 
         # Different non-admin user attempts return.
@@ -386,7 +386,7 @@ class TestBorrowing:
                 "user": {"email": "other@example.com"},
                 "slot": {"id": device_id}
             },
-            headers=auth_headers_engineer
+            headers=as_user("other@example.com")
         )
 
         assert response.status == 403
@@ -396,7 +396,7 @@ class TestBorrowing:
 class TestBackgroundTasks:
     """Test background expiry checking and hung test detection."""
     
-    def test_expired_allocation_structure(self, test_client, sample_devices, auth_headers_engineer):
+    def test_expired_allocation_structure(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test that temporary allocations have expiry timestamp set."""
         device = sample_devices[0]
         
@@ -405,13 +405,13 @@ class TestBackgroundTasks:
             "user": {"email": "tester@example.com"},
             "slot": {"id": device.id},
             "duration": "1m"
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("tester@example.com"))
         
         assert response.status == 200
         assert "allocation_expiry" in response.json
         assert response.json["allocation_expiry"] is not None
     
-    def test_permanent_allocation_no_expiry(self, test_client, sample_devices, auth_headers_engineer):
+    def test_permanent_allocation_no_expiry(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test that permanent allocations have no expiry."""
         device = sample_devices[0]
         
@@ -419,12 +419,12 @@ class TestBackgroundTasks:
         _, response = test_client.post("/allocate_permanent", json={
             "user": {"email": "tester@example.com"},
             "slot": {"id": device.id}
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("tester@example.com"))
         
         assert response.status == 200
         assert response.json.get("allocation_type") == "permanent"
     
-    def test_duration_parsing_edge_cases(self, test_client, sample_devices, auth_headers_engineer):
+    def test_duration_parsing_edge_cases(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test duration parsing with various edge cases."""
         device = sample_devices[0]
         
@@ -435,21 +435,21 @@ class TestBackgroundTasks:
                 "user": {"email": "tester@example.com"},
                 "slot": {"id": device.id},
                 "duration": duration
-            }, headers=auth_headers_engineer)
+            }, headers=as_user("tester@example.com"))
             assert response.status == 200, f"Failed for duration: {duration}"
             
             # Deallocate for next test
             test_client.post("/deallocate_slot", json={
                 "user": {"email": "tester@example.com"},
                 "slot": {"id": device.id}
-            }, headers=auth_headers_engineer)
+            }, headers=as_user("tester@example.com"))
         
         # Invalid formats
         _, response = test_client.post("/allocate_slot", json={
             "user": {"email": "tester@example.com"},
             "slot": {"id": device.id},
             "duration": "invalid"
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("tester@example.com"))
         assert response.status == 400
         
         # Negative duration
@@ -457,7 +457,7 @@ class TestBackgroundTasks:
             "user": {"email": "tester@example.com"},
             "slot": {"id": device.id},
             "duration": "-10m"
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("tester@example.com"))
         assert response.status == 400
         
         # Zero duration
@@ -465,5 +465,5 @@ class TestBackgroundTasks:
             "user": {"email": "tester@example.com"},
             "slot": {"id": device.id},
             "duration": "0m"
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("tester@example.com"))
         assert response.status == 400

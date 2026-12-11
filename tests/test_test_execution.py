@@ -27,7 +27,7 @@
 class TestTestExecutionLifecycle:
     """Test the test execution tracking system."""
     
-    def test_start_test_success(self, test_client, sample_devices, auth_headers_engineer):
+    def test_start_test_success(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test starting a test on an allocated device."""
         device = sample_devices[0]
         
@@ -35,7 +35,7 @@ class TestTestExecutionLifecycle:
         test_client.post("/allocate_slot", json={
             "user": {"email": "tester@example.com"},
             "slot": {"id": device.id}
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("tester@example.com"))
         
         # Start test
         _, response = test_client.post("/start_test", json={
@@ -44,7 +44,7 @@ class TestTestExecutionLifecycle:
             "test_suite": "regression",
             "expected_duration": 30,
             "user_email": "tester@example.com"
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("tester@example.com"))
         
         assert response.status == 200
         data = response.json
@@ -53,7 +53,7 @@ class TestTestExecutionLifecycle:
         assert data["test_name"] == "smoke_test"
         assert data["device_state"] == "testing"
     
-    def test_start_test_on_free_device(self, test_client, sample_devices, auth_headers_engineer):
+    def test_start_test_on_free_device(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test starting a test on non-allocated device fails."""
         device = sample_devices[0]
         
@@ -61,7 +61,7 @@ class TestTestExecutionLifecycle:
             "device_id": device.id,
             "test_name": "smoke_test",
             "user_email": "tester@example.com"
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("tester@example.com"))
         
         assert response.status == 400
         error_msg = response.json["error"].lower()
@@ -76,17 +76,17 @@ class TestTestExecutionLifecycle:
         assert response.status == 400
         assert "required" in response.json["error"].lower()
     
-    def test_start_test_on_nonexistent_device(self, test_client, auth_headers_engineer):
+    def test_start_test_on_nonexistent_device(self, test_client, auth_headers_engineer, as_user):
         """Test starting test on device that doesn't exist."""
         _, response = test_client.post("/start_test", json={
             "device_id": 99999,
             "test_name": "smoke_test",
             "user_email": "tester@example.com"
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("tester@example.com"))
         
         assert response.status == 404
     
-    def test_test_heartbeat_success(self, test_client, sample_devices, auth_headers_engineer):
+    def test_test_heartbeat_success(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test sending heartbeat for running test."""
         device = sample_devices[0]
         
@@ -94,13 +94,13 @@ class TestTestExecutionLifecycle:
         test_client.post("/allocate_slot", json={
             "user": {"email": "tester@example.com"},
             "slot": {"id": device.id}
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("tester@example.com"))
         
         _, start_response = test_client.post("/start_test", json={
             "device_id": device.id,
             "test_name": "smoke_test",
             "user_email": "tester@example.com"
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("tester@example.com"))
         test_execution_id = start_response.json["test_execution_id"]
         
         # Send heartbeat
@@ -126,7 +126,7 @@ class TestTestExecutionLifecycle:
         
         assert response.status == 400
     
-    def test_end_test_success(self, test_client, sample_devices, auth_headers_engineer):
+    def test_end_test_success(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test ending a running test."""
         device = sample_devices[0]
         
@@ -134,13 +134,13 @@ class TestTestExecutionLifecycle:
         test_client.post("/allocate_slot", json={
             "user": {"email": "tester@example.com"},
             "slot": {"id": device.id}
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("tester@example.com"))
         
         _, start_response = test_client.post("/start_test", json={
             "device_id": device.id,
             "test_name": "smoke_test",
             "user_email": "tester@example.com"
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("tester@example.com"))
         test_execution_id = start_response.json["test_execution_id"]
         
         # End test
@@ -148,7 +148,7 @@ class TestTestExecutionLifecycle:
             "test_execution_id": test_execution_id,
             "status": "passed",
             "result_summary": {"tests_run": 10, "passed": 10}
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("tester@example.com"))
         
         assert response.status == 200
         data = response.json
@@ -156,27 +156,27 @@ class TestTestExecutionLifecycle:
         assert data["status"] == "passed"
         assert "allocated" in data["device_state"]
     
-    def test_end_test_with_failure(self, test_client, sample_devices, auth_headers_engineer):
+    def test_end_test_with_failure(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test ending a test that failed."""
         device = sample_devices[0]
         
         test_client.post("/allocate_slot", json={
             "user": {"email": "tester@example.com"},
             "slot": {"id": device.id}
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("tester@example.com"))
         
         _, start_response = test_client.post("/start_test", json={
             "device_id": device.id,
             "test_name": "regression",
             "user_email": "tester@example.com"
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("tester@example.com"))
         test_execution_id = start_response.json["test_execution_id"]
         
         _, response = test_client.post("/end_test", json={
             "test_execution_id": test_execution_id,
             "status": "failed",
             "error_message": "Assertion failed"
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("tester@example.com"))
         
         assert response.status == 200
         assert response.json["status"] == "failed"
@@ -190,7 +190,7 @@ class TestTestExecutionLifecycle:
         
         assert response.status == 404
     
-    def test_list_test_executions(self, test_client, sample_devices, auth_headers_engineer):
+    def test_list_test_executions(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test listing active test executions."""
         device = sample_devices[0]
         
@@ -198,12 +198,12 @@ class TestTestExecutionLifecycle:
         test_client.post("/allocate_slot", json={
             "user": {"email": "tester@example.com"},
             "slot": {"id": device.id}
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("tester@example.com"))
         test_client.post("/start_test", json={
             "device_id": device.id,
             "test_name": "smoke_test",
             "user_email": "tester@example.com"
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("tester@example.com"))
         
         # List executions
         _, response = test_client.get("/test_executions")
@@ -214,7 +214,7 @@ class TestTestExecutionLifecycle:
         assert len(data["test_executions"]) > 0
         assert data["test_executions"][0]["test_name"] == "smoke_test"
     
-    def test_allocation_extends_during_test(self, test_client, sample_devices, auth_headers_engineer):
+    def test_allocation_extends_during_test(self, test_client, sample_devices, auth_headers_engineer, as_user):
         """Test that allocation auto-extends if test duration exceeds remaining time."""
         device = sample_devices[0]
         
@@ -223,7 +223,7 @@ class TestTestExecutionLifecycle:
             "user": {"email": "tester@example.com"},
             "slot": {"id": device.id},
             "duration": "5m"
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("tester@example.com"))
         
         # Start test with longer expected duration
         _, response = test_client.post("/start_test", json={
@@ -231,7 +231,7 @@ class TestTestExecutionLifecycle:
             "test_name": "long_test",
             "expected_duration": 60,
             "user_email": "tester@example.com"
-        }, headers=auth_headers_engineer)
+        }, headers=as_user("tester@example.com"))
         
         assert response.status == 200
         # Should succeed and extend allocation

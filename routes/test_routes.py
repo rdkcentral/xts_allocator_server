@@ -28,7 +28,7 @@ from logging_config import get_logger
 from datetime import datetime, timedelta, timezone
 from rate_limiter import rate_limit, user_email_identifier
 from input_validation import validate_integer, validate_string, validate_email, ValidationError
-from auth import require_auth, ROLE_ENGINEER
+from auth import require_auth, acts_for, ROLE_ENGINEER
 from routes.utils import ensure_utc, build_target_id
 
 test_routes = Blueprint("test_routes")
@@ -54,7 +54,7 @@ async def start_test(request):
             test_suite = validate_string(data.get("test_suite"), "test_suite", max_length=255, required=False)
             expected_duration = validate_integer(data.get("expected_duration"), "expected_duration", 
                                                 min_value=1, max_value=1440, required=False)  # Max 24 hours
-            user_email = validate_email(data.get("user_email"), required=False)
+            validate_email(data.get("user_email"), required=False)
         except ValidationError as e:
             return json({"error": str(e)}, status=400)
         
@@ -69,10 +69,10 @@ async def start_test(request):
                 "error": f"Device must be in 'allocated' state to start test (current: {device.state})"
             }, status=400)
         
-        # Verify ownership if user_email provided
-        if user_email and device.owner_email != user_email:
+        # Only the device's owner (or an admin) may start a test on it
+        if not acts_for(request, device.owner_email):
             return json({
-                "error": f"Device is allocated to {device.owner_email}, not {user_email}"
+                "error": f"Device {device_id} is allocated to {device.owner_email}, not to you"
             }, status=403)
         
         # Find active allocation history
@@ -230,6 +230,11 @@ async def end_test(request):
         
         if not test_execution:
             return json({"error": "No active test execution found"}, status=404)
+
+        # Only the device's owner (or an admin) may end its test
+        device = session.query(Device).filter(Device.id == test_execution.device_id).first()
+        if not device or not acts_for(request, device.owner_email):
+            return json({"error": "This test's device is not allocated to you"}, status=403)
         
         # Update test execution record
         test_execution.end_time = datetime.now(timezone.utc)

@@ -237,54 +237,55 @@ Response:
 }
 ```
 
-## Demo Users
+## Who may act
 
-The system includes demo users for testing:
+The login decides who is acting. A request body that names a user
+(`user.email` or `user_email`) must name the logged-in user, or the
+server answers 403; only an admin may act for someone else. Starting or
+ending a test needs the device's owner or an admin. Rate limits are
+counted per login, and `X-Forwarded-For` is trusted only when
+`XTS_TRUST_PROXY=true` (set it only behind your own proxy).
 
-| Email | Password | Role | Capabilities |
-|-------|----------|------|--------------|
-| `admin@example.com` | `admin123` | `admin` | Full access |
-| `engineer@example.com` | `engineer123` | `engineer` | Allocate, test, manage own devices |
-| `viewer@example.com` | `viewer123` | `readonly` | View-only access |
+Federation `/register` and `/heartbeat` need an admin login. A
+registered URL must be plain `http` or `https` with a host, and no
+credentials, link-local or cloud-metadata address; loopback is allowed
+only in development and test modes.
 
-**WARNING**: Change these credentials in production!
+## Users
 
-## Migration Strategy
+### Development and test: demo users
 
-### Phase 1: Opt-In Authentication (Current)
+| Email | Password | Role |
+|-------|----------|------|
+| `admin@example.com` | `admin123` | `admin` |
+| `engineer@example.com` | `engineer123` | `engineer` |
+| `viewer@example.com` | `viewer123` | `readonly` |
 
-- Authentication system is available but not enforced
-- Routes work with or without authentication
-- Clients can continue using existing API without tokens
-- New clients can authenticate for enhanced security
+These exist only when `XTS_MODE` is `development` or `test`.
 
-### Phase 2: Gradual Enforcement
+### Production: a users file
 
-1. Add `@require_auth()` to admin routes only
-2. Monitor adoption and client updates
-3. Add to engineer routes (allocate, test)
-4. Add to readonly routes
-5. Update all clients to use authentication
+Set `XTS_MODE=production`, a `JWT_SECRET_KEY` of your own, and
+`XTS_USERS_FILE` naming a JSON file of hashed passwords:
 
-### Phase 3: Full Enforcement
+```json
+{
+  "lead@example.com": {
+    "password_hash": "pbkdf2_sha256$600000$<salt hex>$<hash hex>",
+    "role": "admin",
+    "name": "Lab Lead"
+  }
+}
+```
 
-- All routes except /login, /health, /metrics require auth
-- Remove demo users, integrate with real user database
-- Enable API key authentication as alternative to JWT
-- Add rate limiting per user role
+Make a hash with:
 
-## Production Checklist
+```bash
+python3 -c 'import auth, getpass; print(auth.hash_password(getpass.getpass()))'
+```
 
-- [ ] Replace demo users with real user database
-- [ ] Change JWT_SECRET_KEY from default
-- [ ] Apply `@require_auth()` to all protected routes
-- [ ] Update client applications with authentication
-- [ ] Test all routes with different user roles
-- [ ] Document authentication in API docs
-- [ ] Set up user management interface
-- [ ] Configure token expiry for your security policy
-- [ ] Enable refresh token rotation
-- [ ] Add audit logging for authentication events
+The server refuses to start in production with the default secret or
+with no users in the file.
 
 ## Troubleshooting
 

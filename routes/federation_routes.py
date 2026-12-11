@@ -27,12 +27,45 @@ from datetime import datetime, timedelta, timezone
 from logging_config import get_logger
 from routes.utils import ensure_utc
 import httpx
+import ipaddress
+from urllib.parse import urlparse
+from auth import require_auth, ROLE_ADMIN
+from config import Config
 
 federation_routes = Blueprint("federation_routes")
 logger = get_logger()
 
 
+def url_problem(url):
+    """Why a server URL can't be registered, or None. The master fetches
+    from it, so only plain http(s) hosts are allowed: no credentials, no
+    link-local or cloud-metadata addresses, and no loopback in production."""
+    if not isinstance(url, str) or len(url) > 2048:
+        return "url must be a string of at most 2048 characters"
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return "url must be http:// or https:// with a host"
+    if parsed.username or parsed.password:
+        return "url must not carry credentials"
+    if parsed.query or parsed.fragment:
+        return "url must not have a query or fragment"
+    host = parsed.hostname.lower()
+    # Two allocators on one machine is a development setup only.
+    local_ok = Config.MODE in ("development", "test")
+    if host == "metadata.google.internal" or (
+            not local_ok and (host == "localhost" or host.endswith(".localhost"))):
+        return f"url host {host} is not allowed"
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return None
+    if ip.is_link_local or ip.is_unspecified or ip.is_multicast or (ip.is_loopback and not local_ok):
+        return f"url address {host} is not allowed"
+    return None
+
+
 @federation_routes.post("/register")
+@require_auth(ROLE_ADMIN)
 async def register_server(request):
     """
     Register a slave server with the master.
@@ -49,6 +82,10 @@ async def register_server(request):
         
         if not name or not url:
             return json({"error": "name and url are required"}, status=400)
+        problem = url_problem(url)
+        if problem:
+            return json({"error": problem}, status=400)
+        url = url.rstrip("/")
         
         # Check if server already exists
         server = session.query(Server).filter(Server.name == name).first()
@@ -93,6 +130,7 @@ async def register_server(request):
 
 
 @federation_routes.post("/heartbeat")
+@require_auth(ROLE_ADMIN)
 async def heartbeat(request):
     """
     Receive heartbeat from slave server.

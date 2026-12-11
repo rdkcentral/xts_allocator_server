@@ -36,7 +36,8 @@ logger = get_logger()
 
 def get_client_ip(request):
     """Extract client IP from request, considering proxies."""
-    return request.headers.get("X-Forwarded-For", request.ip).split(",")[0].strip()
+    from rate_limiter import client_ip
+    return client_ip(request)
 
 
 @auth_routes.post("/login")

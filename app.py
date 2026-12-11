@@ -151,6 +151,17 @@ async def check_expired_allocations():
 
 
 @app.before_server_start
+async def refuse_insecure_production(app, loop):
+    """Stop a production server that would run with the default secret or no users."""
+    from auth import check_startup_security
+    problems = check_startup_security()
+    if problems:
+        for problem in problems:
+            logger.error(f"Refusing to start: {problem}")
+        raise RuntimeError("Insecure production configuration: " + "; ".join(problems))
+
+
+@app.before_server_start
 async def start_expiry_task(app, loop):
     """Start the background expiry checker when server starts."""
     app.ctx.expiry_task = asyncio.create_task(check_expired_allocations())
