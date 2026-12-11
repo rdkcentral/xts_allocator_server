@@ -1,3 +1,8 @@
+## Copied unchanged from the Alembic 1.13.1 generic template
+## (alembic/templates/generic/script.py.mako).
+## Copyright 2009-2023 Michael Bayer, MIT License (see NOTICE).
+## Lines starting with ## are Mako comments and are not written into
+## generated migrations.
 """${message}
 
 Revision ID: ${up_revision}
