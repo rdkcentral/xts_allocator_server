@@ -26,8 +26,8 @@
 
 """Add TestExecution table and complete phase 2 features
 
-Revision ID: 755c75b1348e
-Revises: 66a0812bb5eb
+Revision ID: 0003
+Revises: 0002
 Create Date: 2026-02-06 19:39:17.318321
 
 """
@@ -38,8 +38,8 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision: str = '755c75b1348e'
-down_revision: Union[str, None] = '66a0812bb5eb'
+revision: str = '0003'
+down_revision: Union[str, None] = '0002'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

@@ -115,7 +115,10 @@ case "$COMMAND" in
             exit 1
         fi
         echo -e "${GREEN}Creating new migration: $2${NC}"
-        alembic revision --autogenerate -m "$2"
+        # Revisions are numbered in sequence (0001, 0002, ...), never random hex.
+        LAST="$(ls migrations/versions/[0-9][0-9][0-9][0-9]_*.py 2>/dev/null | sed -E 's#.*/([0-9]{4})_.*#\1#' | sort | tail -1)"
+        NEXT="$(printf '%04d' $((10#${LAST:-0} + 1)))"
+        alembic revision --autogenerate --rev-id "$NEXT" -m "$2"
         echo -e "${GREEN}✓ Migration created${NC}"
         ;;
     

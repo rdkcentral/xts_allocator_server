@@ -69,11 +69,11 @@ def test_upgrade_from_nothing_matches_the_models(scratch_engine):
 
 
 def test_rack_downgrade_keeps_rack_names(scratch_engine):
-    _run(scratch_engine, "upgrade", "732b0ff2af4c")
+    _run(scratch_engine, "upgrade", "0001")
     with scratch_engine.begin() as c:
         c.execute(text("INSERT INTO devices (rack_name, slot_name, state) VALUES ('R1', 'S1', 'free')"))
-    _run(scratch_engine, "upgrade", "66a0812bb5eb")
-    _run(scratch_engine, "downgrade", "732b0ff2af4c")
+    _run(scratch_engine, "upgrade", "0002")
+    _run(scratch_engine, "downgrade", "0001")
     with scratch_engine.connect() as c:
         assert c.execute(text("SELECT rack_name, slot_name FROM devices")).all() == [("R1", "S1")]
 

@@ -26,7 +26,7 @@
 
 """Initial schema
 
-Revision ID: 732b0ff2af4c
+Revision ID: 0001
 Revises: 
 Create Date: 2026-02-04 22:53:42.827611
 
@@ -38,7 +38,7 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision: str = '732b0ff2af4c'
+revision: str = '0001'
 down_revision: Union[str, None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None

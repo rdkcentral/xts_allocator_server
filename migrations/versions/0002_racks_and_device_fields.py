@@ -26,8 +26,8 @@
 
 """Add Rack model and expand Device model for STB management
 
-Revision ID: 66a0812bb5eb
-Revises: 732b0ff2af4c
+Revision ID: 0002
+Revises: 0001
 Create Date: 2026-02-04 23:07:49.764661
 
 """
@@ -38,8 +38,8 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision: str = '66a0812bb5eb'
-down_revision: Union[str, None] = '732b0ff2af4c'
+revision: str = '0002'
+down_revision: Union[str, None] = '0001'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

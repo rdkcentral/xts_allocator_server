@@ -209,7 +209,7 @@ The schema includes indexes on:
 
 ```bash
 # After modifying models.py
-alembic revision --autogenerate -m "Description of changes"
+./migrate.sh create "Description of changes"   # numbered 0004, 0005, ...
 ```
 
 ### Apply Migrations
