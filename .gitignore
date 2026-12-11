@@ -15,3 +15,8 @@ xts_allocator.db
 3rdParty/
 
 logs/
+
+# Generated documentation (docs/docs.xts)
+docs/build/
+docs/diagrams/*.svg
+docs/puppeteer.json
