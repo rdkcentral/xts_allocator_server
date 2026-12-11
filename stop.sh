@@ -53,10 +53,14 @@ if [ -z "$PID" ]; then
     exit 0
 fi
 
-# Check if it's our server
+# Only stop this allocator: a Python process running app.py from this
+# folder. Any other listener on the port is left alone. (A PID file
+# would be firmer; that is left for later.)
 PROCESS_NAME=$(ps -p "$PID" -o comm= 2>/dev/null)
+PROCESS_ARGS=$(ps -p "$PID" -o args= 2>/dev/null)
+PROCESS_CWD=$(readlink "/proc/$PID/cwd" 2>/dev/null || lsof -a -p "$PID" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')
 
-if [[ "$PROCESS_NAME" == *"python"* ]]; then
+if [[ "$PROCESS_NAME" == *"python"* && "$PROCESS_ARGS" == *"app.py"* && "$PROCESS_CWD" == "$SCRIPT_DIR" ]]; then
     log_info "Found server process (PID: $PID)"
     log_info "Sending SIGTERM for graceful shutdown..."
     
@@ -85,7 +89,7 @@ if [[ "$PROCESS_NAME" == *"python"* ]]; then
         exit 1
     fi
 else
-    log_error "Process on port 5000 (PID: $PID) is not Python. Please check manually."
-    log_info "Process name: $PROCESS_NAME"
+    log_error "Process on port 5000 (PID: $PID) is not this allocator. Please check manually."
+    log_info "Process: $PROCESS_ARGS (in ${PROCESS_CWD:-unknown folder})"
     exit 2
 fi

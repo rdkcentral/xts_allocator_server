@@ -192,10 +192,11 @@ functions:
       print('\\033[1m%-20s %-25s %-20s %-10s\\033[0m' % ('Name', 'Location', 'Building', 'Devices'))
       print('─' * 80)
       for r in racks:
-          name = r.get('name', 'Unknown')[:20]
-          loc = r.get('location', '-')[:25]
-          bld = r.get('building', '-')[:20]
-          cnt = r.get('device_count', 0)
+          name = (r.get('name') or 'Unknown')[:20]
+          loc = (r.get('location') or '-')[:25]
+          bld = (r.get('building') or '-')[:20]
+          counts = r.get('device_counts') or {}
+          cnt = counts.get('total', r.get('device_count', 0))
           print('\\033[96m%-20s\\033[0m %-25s %-20s %-10s' % (name, loc, bld, cnt))
       print()
       "
@@ -414,8 +415,8 @@ guide_allocation:
     echo "    xts allocator alloc_by_id 5 90         # 90 minutes"
     echo ""
     echo "  \033[1mBy Tags:\033[0m"
-    echo "    xts allocator alloc_by_tags 4k,hdr 2h"
-    echo "    xts allocator alloc_by_tags wifi6 30m"
+    echo "    xts allocator alloc_by_tags you@example.com rdk-box 4k,hdr 2h"
+    echo "    xts allocator alloc_by_tags you@example.com raspberry-pi wifi6 30m"
     echo ""
     echo "  \033[1mBy Target (rack + slot):\033[0m"
     echo "    xts allocator alloc_by_target TestRack1 Slot5 2h"
@@ -1196,7 +1197,7 @@ manual:
         echo "\033[1m\033[93m4. Automation / CI Pipeline\033[0m"
         echo "  # Allocate with token auth"
         echo "  export XTS_ALLOCATOR_TOKEN=\$TOKEN"
-        echo "  DEVICE=\$(xts allocator alloc_by_tags ci@pipeline.com \"network,router\" 4h)"
+        echo "  DEVICE=\$(xts allocator alloc_by_tags ci@pipeline.com rdk-box \"network,router\" 4h)"
         echo "  xts allocator start_test \$DEVICE regression/full_suite"
         echo "  # Send heartbeats during long tests"
         echo "  xts allocator heartbeat_test \$DEVICE"
@@ -1369,6 +1370,7 @@ register:
     python3 - "$PROFILE_PATH" <<'PY'
     import datetime
     import os
+    import shlex
     import pathlib
     import sys
 
@@ -1402,7 +1404,7 @@ register:
             if rendered:
                 lines.append(f"export {key}={rendered}")
             continue
-        lines.append(f"export {key}={value!r}")
+        lines.append(f"export {key}={shlex.quote(value)}")
 
     profile_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     PY
@@ -1775,23 +1777,29 @@ alloc_by_target:
 
 alloc_by_tags:
   description: |
-    Allocate first available device matching tags
+    Allocate first available device of a platform matching tags
+    (the server needs a platform; tags alone are not supported yet)
     
-    Usage: xts allocator alloc_by_tags <email> <tags> <duration>
+    Usage: xts allocator alloc_by_tags <email> <platform> <tags> <duration>
     
     Examples:
-      xts allocator alloc_by_tags user@example.com hdmi,4k 2h
-      xts allocator alloc_by_tags test@dev.com production 1h
+      xts allocator alloc_by_tags user@example.com raspberry-pi hdmi,4k 2h
+      xts allocator alloc_by_tags test@dev.com rdk-box production 1h
   command: |
     if [ -z "${XTS_ALLOCATOR_TOKEN:-}" ]; then
       echo "Error: alloc_by_tags requires XTS_ALLOCATOR_TOKEN (engineer or admin JWT)."
       echo "Get one with POST /login, then: export XTS_ALLOCATOR_TOKEN=<access_token>"
       exit 1
     fi
+    if [ $# -lt 4 ]; then
+      echo "Usage: xts allocator alloc_by_tags <email> <platform> <tags> <duration>"
+      exit 1
+    fi
+    BODY="$(python3 -c 'import json,sys; e,p,t,d=sys.argv[1:5]; print(json.dumps({"user":{"email":e},"slot":{"platform":p,"tags":[x.strip() for x in t.split(",") if x.strip()]},"duration":d}))' "$1" "$2" "$3" "$4")"
     curl -s -X POST ${XTS_ALLOCATOR_SERVER:-http://localhost:5000}/allocate_slot \
       -H "Authorization: Bearer ${XTS_ALLOCATOR_TOKEN}" \
       -H "Content-Type: application/json" \
-      -d "{\"user\": {\"email\": \"$1\"}, \"slot\": {\"tags\": [\"$2\"]}, \"duration\": \"$3\"}"
+      -d "$BODY"
   params:
     passthrough: true
 

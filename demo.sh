@@ -25,7 +25,7 @@
 # XTS Allocator Server - Live Demo Script
 # Demonstrates all key features including authentication, allocations, rate limiting, and audit logs
 
-BASE_URL="http://localhost:5000"
+BASE_URL="${XTS_ALLOCATOR_SERVER:-http://localhost:5000}"
 
 echo "╔══════════════════════════════════════════════════════════════════╗"
 echo "║           XTS ALLOCATOR SERVER - LIVE DEMO                       ║"
@@ -95,16 +95,17 @@ ALLOC_RESPONSE=$(curl -s -X POST $BASE_URL/allocate_slot \
     "duration": "2h"
   }')
 
-echo $ALLOC_RESPONSE | jq '{
-  device_id: .device.id,
-  platform: .device.platform,
-  state: .device.state,
-  owner: .device.owner_email,
-  expiry: .device.allocation_expiry,
-  history_id: .allocation_history.id
+# /allocate_slot answers flat: slot_id, allocation_history_id, ...
+echo "$ALLOC_RESPONSE" | jq '{
+  device_id: .slot_id,
+  target_id: .target_id,
+  state: .state,
+  owner: .owner_email,
+  expiry: .allocation_expiry,
+  history_id: .allocation_history_id
 }'
-DEVICE_ID=$(echo $ALLOC_RESPONSE | jq -r '.device.id')
-HISTORY_ID=$(echo $ALLOC_RESPONSE | jq -r '.allocation_history.id')
+DEVICE_ID=$(echo "$ALLOC_RESPONSE" | jq -r '.slot_id')
+HISTORY_ID=$(echo "$ALLOC_RESPONSE" | jq -r '.allocation_history_id')
 echo ""
 
 sleep 1
@@ -126,13 +127,13 @@ TEST_RESPONSE=$(curl -s -X POST $BASE_URL/start_test \
     \"user_email\": \"engineer@example.com\"
   }")
 
-echo $TEST_RESPONSE | jq '{
-  test_id: .test_execution.id,
+echo "$TEST_RESPONSE" | jq '{
+  test_id: .test_execution_id,
   device_state: .device_state,
-  test_suite: .test_execution.test_suite,
-  started_at: .test_execution.started_at
+  test_name: .test_name,
+  max_duration: .max_duration
 }'
-TEST_ID=$(echo $TEST_RESPONSE | jq -r '.test_execution.id')
+TEST_ID=$(echo "$TEST_RESPONSE" | jq -r '.test_execution_id')
 echo ""
 
 sleep 1
@@ -205,10 +206,10 @@ curl -s -X POST $BASE_URL/end_test \
   -H "Authorization: Bearer $ENGINEER_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{
-    \"test_id\": $TEST_ID,
-    \"status\": \"passed\",
+    \"test_execution_id\": $TEST_ID,
+    \"status\": \"success\",
     \"exit_code\": 0
-  }" | jq '{message, device_state: .device.state}'
+  }" | jq '{message, device_state: .device_state}'
 echo ""
 
 echo "🗑️  Deallocate device..."
@@ -218,7 +219,7 @@ curl -s -X POST $BASE_URL/deallocate_slot \
   -d "{
     \"user\": {\"email\": \"engineer@example.com\"},
     \"slot\": {\"id\": $DEVICE_ID}
-  }" | jq '{message, device_state: .device.state}'
+  }" | jq '{message}'
 echo ""
 
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
