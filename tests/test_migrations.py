@@ -101,3 +101,42 @@ def test_database_made_by_develop_upgrades(scratch_engine):
         row = c.execute(text("SELECT racks.name, devices.slot_name, devices.allocation_type FROM devices "
                              "JOIN racks ON racks.id = devices.rack_id")).one()
     assert tuple(row) == ("R9", "S9", "temporary")
+
+
+def _adopt(eng):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("adopt", ROOT / "migrations" / "adopt.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.adopt(eng, str(ROOT / "alembic.ini"))
+
+
+def test_create_all_database_is_stamped_and_can_downgrade(scratch_engine):
+    """database_setup.py's create_all() names constraints as the chain does."""
+    Base.metadata.create_all(scratch_engine)
+    assert _adopt(scratch_engine) == "stamped"
+    _run(scratch_engine, "upgrade", "head")
+    _run(scratch_engine, "downgrade", "0001")
+    assert "racks" not in inspect(scratch_engine).get_table_names()
+
+
+def test_unversioned_database_that_differs_is_not_stamped(scratch_engine):
+    Base.metadata.create_all(scratch_engine)
+    with scratch_engine.begin() as c:
+        c.execute(text("DROP TABLE audit_logs"))
+    with pytest.raises(SystemExit):
+        _adopt(scratch_engine)
+    assert "alembic_version" not in inspect(scratch_engine).get_table_names()
+
+
+def test_adopt_leaves_new_and_versioned_databases_alone(scratch_engine):
+    assert _adopt(scratch_engine) == "empty"
+    _run(scratch_engine, "upgrade", "0001")
+    assert _adopt(scratch_engine) == "versioned"
+
+
+def test_no_forced_table_rebuild():
+    """A forced rebuild of devices is blocked on PostgreSQL by the
+    allocation_history foreign key; batch mode rebuilds only on SQLite."""
+    source = next((ROOT / "migrations" / "versions").glob("0002_*.py")).read_text()
+    assert "recreate='always'" not in source

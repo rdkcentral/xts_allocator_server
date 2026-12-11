@@ -107,9 +107,10 @@ def upgrade() -> None:
         SET rack_id = (SELECT id FROM racks WHERE racks.name = devices.rack_name)
     """))
     
-    # Step 5: For SQLite, we need to recreate the table to make rack_id NOT NULL
-    # This is done via batch operations which recreates the table
-    with op.batch_alter_table('devices', schema=None, recreate='always') as batch_op:
+    # Step 5: batch mode rebuilds the table on SQLite (needed for NOT NULL
+    # and constraints) and uses plain ALTERs on PostgreSQL, where a forced
+    # rebuild is blocked by allocation_history's foreign key.
+    with op.batch_alter_table('devices', schema=None) as batch_op:
         batch_op.alter_column('rack_id', nullable=False, existing_type=sa.Integer())
         batch_op.alter_column('state', nullable=False, existing_type=sa.String())
         batch_op.create_index('ix_device_state_rack', ['state', 'rack_id'], unique=False)
@@ -146,7 +147,7 @@ def downgrade() -> None:
         "(SELECT racks.name FROM racks WHERE racks.id = devices.rack_id)"))
     op.execute(sa.text("UPDATE devices SET rack_name = 'unknown' WHERE rack_name IS NULL"))
 
-    with op.batch_alter_table('devices', schema=None, recreate='always') as batch_op:
+    with op.batch_alter_table('devices', schema=None) as batch_op:
         batch_op.drop_constraint('fk_devices_rack', type_='foreignkey')
         batch_op.drop_constraint('uix_rack_slot', type_='unique')
         batch_op.drop_index('ix_devices_state')

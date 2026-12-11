@@ -74,22 +74,12 @@ fi
 case "$COMMAND" in
     upgrade)
         echo -e "${GREEN}Upgrading database to latest version...${NC}"
-        if [ "$DB_TYPE" = "sqlite" ] && [ ! -f "$DB_FILE" ]; then
-            echo -e "${YELLOW}Database not found, creating fresh database with current schema...${NC}"
-            python database_setup.py
-            if [ $? -eq 0 ]; then
-                echo -e "${GREEN}Stamping database at head version...${NC}"
-                alembic stamp head
-                echo -e "${GREEN}✓ Database created and stamped${NC}"
-            else
-                echo -e "${RED}✗ Failed to create database${NC}"
-                exit 1
-            fi
-        else
-            echo -e "${YELLOW}Running migrations...${NC}"
-            alembic upgrade head
-            echo -e "${GREEN}✓ Database upgraded${NC}"
-        fi
+        # Every database is built by the migrations, so its constraint names
+        # match them. One made by create_all() (database_setup.py) is
+        # stamped first, but only if it matches the models.
+        python3 migrations/adopt.py
+        alembic upgrade head
+        echo -e "${GREEN}✓ Database upgraded${NC}"
         ;;
     
     downgrade)

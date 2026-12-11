@@ -53,7 +53,8 @@ class Device(Base):
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
     
     # Rack relationship
-    rack_id = Column(Integer, ForeignKey("racks.id"), nullable=False, index=True)
+    # Named as the migrations name it, so create_all() and Alembic agree.
+    rack_id = Column(Integer, ForeignKey("racks.id", name="fk_devices_rack"), nullable=False, index=True)
     rack = relationship("Rack", back_populates="devices")
     slot_name = Column(String, nullable=False)  # e.g., "14(A14)", "Slot1"
     
