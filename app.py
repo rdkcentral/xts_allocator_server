@@ -164,6 +164,7 @@ async def stop_expiry_task(app, loop):
         try:
             await app.ctx.expiry_task
         except asyncio.CancelledError:
+            # Expected: we just cancelled the task during shutdown.
             pass
 
 
