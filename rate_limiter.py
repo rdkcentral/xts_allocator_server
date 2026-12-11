@@ -47,6 +47,8 @@ class RateLimiter:
     def __init__(self):
         # Storage: identifier -> deque of request timestamps
         self.requests = defaultdict(deque)
+        # identifier -> its window, so idle identifiers can be evicted
+        self.windows = {}
         self.cleanup_counter = 0
     
     def is_allowed(self, identifier, max_requests, window_seconds):
@@ -66,6 +68,7 @@ class RateLimiter:
         
         # Get request history for this identifier
         request_times = self.requests[identifier]
+        self.windows[identifier] = max(window_seconds, self.windows.get(identifier, 0))
         
         # Remove old requests outside the window
         while request_times and request_times[0] < cutoff:
@@ -96,22 +99,28 @@ class RateLimiter:
         
         return allowed, remaining, reset_time
     
-    def _cleanup_empty_identifiers(self):
-        """Remove identifiers with no recent requests (memory cleanup)."""
-        empty_identifiers = [
+    def _cleanup_empty_identifiers(self, now=None):
+        """Remove identifiers whose newest request has left its window,
+        so one-off clients don't stay in memory for the server's lifetime."""
+        now = now or datetime.now(timezone.utc)
+        idle = [
             identifier for identifier, times in self.requests.items()
-            if len(times) == 0
+            if not times or times[-1] < now - timedelta(seconds=self.windows.get(identifier, 0))
         ]
-        for identifier in empty_identifiers:
+        for identifier in idle:
             del self.requests[identifier]
+            self.windows.pop(identifier, None)
     
     def reset(self, identifier=None):
         """Reset rate limit for identifier or all identifiers."""
         if identifier:
-            if identifier in self.requests:
-                del self.requests[identifier]
+            # The identifier itself, and its per-endpoint buckets
+            for key in [k for k in self.requests if k == identifier or k.endswith(f"|{identifier}")]:
+                del self.requests[key]
+                self.windows.pop(key, None)
         else:
             self.requests.clear()
+            self.windows.clear()
 
 
 # Global rate limiter instance
@@ -142,9 +151,10 @@ def rate_limit(max_requests=100, window_seconds=60, identifier_fn=None):
             else:
                 identifier = client_ip(request)
             
-            # Check rate limit
+            # Each endpoint has its own bucket per client, so one route's
+            # traffic doesn't use up another route's quota.
             allowed, remaining, reset_time = _rate_limiter.is_allowed(
-                identifier, max_requests, window_seconds
+                f"{handler.__name__}|{identifier}", max_requests, window_seconds
             )
             
             if not allowed:
