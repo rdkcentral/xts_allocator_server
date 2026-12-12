@@ -27,7 +27,9 @@ from datetime import datetime, timedelta, timezone
 from logging_config import get_logger
 from routes.utils import ensure_utc
 import httpx
+import asyncio
 import ipaddress
+import socket
 from urllib.parse import urlparse
 from auth import require_auth, ROLE_ADMIN
 from config import Config
@@ -59,8 +61,35 @@ def url_problem(url):
         ip = ipaddress.ip_address(host)
     except ValueError:
         return None
+    return _address_problem(ip, host, local_ok)
+
+
+def _address_problem(ip, shown, local_ok):
     if ip.is_link_local or ip.is_unspecified or ip.is_multicast or (ip.is_loopback and not local_ok):
-        return f"url address {host} is not allowed"
+        return f"url address {shown} is not allowed"
+    return None
+
+
+async def fetch_problem(url):
+    """Check where a registered server's host name points now, just before
+    the master fetches from it: a name can point at a forbidden address
+    even when the URL itself passed url_problem()."""
+    problem = url_problem(url)
+    if problem:
+        return problem
+    host = urlparse(url).hostname
+    port = urlparse(url).port
+    local_ok = Config.MODE in ("development", "test")
+    try:
+        infos = await asyncio.get_running_loop().run_in_executor(
+            None, lambda: socket.getaddrinfo(host, port or 80, proto=socket.IPPROTO_TCP))
+    except socket.gaierror:
+        return None  # unresolvable: the fetch itself reports it unreachable
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0].split("%")[0])
+        problem = _address_problem(ip, f"{host} ({ip})", local_ok)
+        if problem:
+            return problem
     return None
 
 
@@ -284,6 +313,10 @@ async def get_server_devices(request, server_id):
         if server.status != "online":
             return json({"error": f"Server {server.name} is {server.status}"}, status=503)
         
+        problem = await fetch_problem(server.url)
+        if problem:
+            return json({"error": f"Server {server.name} cannot be fetched: {problem}"}, status=400)
+
         # Proxy request to slave server
         try:
             async with httpx.AsyncClient(timeout=10.0) as client:
@@ -335,6 +368,10 @@ async def list_all_federated_devices(request):
         # Query each server for devices
         async with httpx.AsyncClient(timeout=10.0) as client:
             for server in servers:
+                problem = await fetch_problem(server.url)
+                if problem:
+                    server_errors.append({"server": server.name, "error": problem})
+                    continue
                 try:
                     response = await client.get(f"{server.url}/list_slots")
                     
