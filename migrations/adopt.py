@@ -24,8 +24,8 @@
 """Before `alembic upgrade head`: version a database that create_all()
 made (database_setup.py, test-safe.sh), which has today's tables but no
 Alembic stamp. Upgrading it from 0001 would try to create tables that
-exist. It is stamped at head only if it really matches the models;
-otherwise this stops and says what differs.
+exist. It is stamped at head only if it matches the models in everything but
+index names; otherwise this stops and says what differs.
 
 Exit 0: nothing to do, or stamped. Exit 1: unversioned and different.
 """
@@ -42,6 +42,25 @@ from alembic.migration import MigrationContext  # noqa: E402
 from sqlalchemy import inspect  # noqa: E402
 
 
+# Index differences are left out: index names differ between create_all()
+# and the migrations without changing behaviour. Everything else (tables,
+# columns, types, nullability, foreign keys, unique constraints) blocks.
+IGNORED = ("add_index", "remove_index")
+
+
+def schema_differences(diffs):
+    """Readable lines for every difference that blocks stamping."""
+    lines = []
+    for diff in diffs:
+        # Column changes come as a list of tuples for one column.
+        for op in (diff if isinstance(diff, list) else [diff]):
+            if op[0] in IGNORED:
+                continue
+            detail = " ".join(str(getattr(part, "name", part)) for part in op[1:4] if part is not None)
+            lines.append(f"{op[0]} {detail}".strip())
+    return lines
+
+
 def adopt(engine, alembic_ini="alembic.ini"):
     """Return 'versioned', 'empty', 'legacy', 'stamped', or raise SystemExit(1)."""
     from models import Base
@@ -54,11 +73,11 @@ def adopt(engine, alembic_ini="alembic.ini"):
         return "legacy"  # develop's pre-Alembic schema: 0001 onwards upgrades it
     with engine.connect() as connection:
         diffs = compare_metadata(MigrationContext.configure(connection), Base.metadata)
-    missing = [d for d in diffs if not isinstance(d, list) and d[0] in ("add_table", "add_column")]
-    if missing:
+    problems = schema_differences(diffs)
+    if problems:
         print("Unversioned database differs from the models; not stamping it:", file=sys.stderr)
-        for d in missing:
-            print(f"  missing: {d[0]} {getattr(d[-1], 'name', d[-1])}", file=sys.stderr)
+        for line in problems:
+            print(f"  {line}", file=sys.stderr)
         raise SystemExit(1)
     cfg = AlembicConfig(alembic_ini)
     with engine.begin() as connection:
