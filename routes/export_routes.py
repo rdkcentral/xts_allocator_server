@@ -159,6 +159,11 @@ def _build_rack_config(devices, request):
                 "description": (device.rack.description if device.rack else None) or f"Generated rack profile for {rack_name}"
             }
 
+        # 'Slot 1' and 'slot_1' normalise to the same key, and a slot could
+        # be named 'name' or 'description': keep each slot by adding its id.
+        if slot_key in rack_config[rack_name]:
+            slot_key = f"{slot_key}_{device.id}"
+
         # Build default console based on known host IP.
         default_console = {
             "type": default_console_type,

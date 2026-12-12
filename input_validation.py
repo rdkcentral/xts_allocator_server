@@ -139,8 +139,8 @@ def validate_integer(value: Any, field_name: str, min_value: Optional[int] = Non
             raise ValidationError(f"{field_name} is required")
         return None
     
-    # Reject floats explicitly (int(3.14) would succeed)
-    if isinstance(value, float):
+    # Reject floats (int(3.14) would succeed) and booleans (int(True) is 1)
+    if isinstance(value, (float, bool)):
         raise ValidationError(f"{field_name} must be an integer")
     
     try:
