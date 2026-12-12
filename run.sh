@@ -39,7 +39,21 @@ if [ "${XTS_MODE}" = "development" ] && [ -z "${SQLITE_DB_PATH}" ]; then
     export SQLITE_DB_PATH=xts_allocator.db
 fi
 
-DB_FILE="${SCRIPT_DIR}/${SQLITE_DB_PATH}"
+# Which database config.py will use: production defaults to PostgreSQL.
+if [ -z "${DB_TYPE}" ]; then
+    if [ "${XTS_MODE}" = "production" ]; then DB_TYPE=postgresql; else DB_TYPE=sqlite; fi
+fi
+
+# The SQLite file, as config.py resolves it; empty for other databases.
+sqlite_file() {
+    [ "${DB_TYPE}" = "sqlite" ] || return 0
+    local path="${SQLITE_DB_PATH:-xts_allocator.db}"
+    case "${path}" in
+        /*) echo "${path}" ;;
+        *)  echo "${SCRIPT_DIR}/${path}" ;;
+    esac
+}
+DB_FILE="$(sqlite_file)"
 
 # Demo logins (development and test only) need a password you choose:
 # none is kept in the code.
@@ -128,7 +142,9 @@ setup_venv() {
 
 # Initialize database if it doesn't exist
 setup_database() {
-    if [ ! -f "${DB_FILE}" ]; then
+    # Only a missing SQLite file is a new database. PostgreSQL is migrated in
+    # place and never offered sample data, which would replace its inventory.
+    if [ "${DB_TYPE}" = "sqlite" ] && [ ! -f "${DB_FILE}" ]; then
         log_info "Database not found. Creating with migrations..."
         ./migrate.sh upgrade
         
@@ -138,9 +154,12 @@ setup_database() {
         fi
         log_info "Database created"
         
-        # Ask if user wants to populate test data
-        read -p "Do you want to populate with test data? (y/N): " -n 1 -r
-        echo
+        # Ask if user wants to populate test data (only at a terminal)
+        REPLY=n
+        if [ -t 0 ]; then
+            read -p "Do you want to populate with test data? (y/N): " -n 1 -r || REPLY=n
+            echo
+        fi
         if [[ $REPLY =~ ^[Yy]$ ]]; then
             PYTHONPATH="${SCRIPT_DIR}${PYTHONPATH:+:$PYTHONPATH}" python "${SCRIPT_DIR}/test/populate_database.py"
             log_info "Test data populated"
@@ -176,7 +195,7 @@ clean_all() {
     if [[ $REPLY =~ ^[Yy]$ ]]; then
         log_info "Cleaning up..."
         [ -d "${VENV_DIR}" ] && rm -rf "${VENV_DIR}" && log_info "Removed venv/"
-        [ -f "${DB_FILE}" ] && rm -f "${DB_FILE}" && log_info "Removed database"
+        [ -n "${DB_FILE}" ] && [ -f "${DB_FILE}" ] && rm -f "${DB_FILE}" && log_info "Removed database"
         log_info "Cleanup complete"
     else
         log_info "Cleanup cancelled"
@@ -206,7 +225,8 @@ main() {
             # Override to test mode for running tests
             export XTS_MODE=test
             export SQLITE_DB_PATH=xts_allocator_test.db
-            DB_FILE="${SCRIPT_DIR}/xts_allocator_test.db"
+            DB_TYPE=sqlite
+            DB_FILE="$(sqlite_file)"
             setup_dev_repos
             setup_venv
             setup_database

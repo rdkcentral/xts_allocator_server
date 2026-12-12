@@ -29,7 +29,13 @@ import os
 # every row of whatever database they chose.
 os.environ['XTS_MODE'] = 'test'
 os.environ['DB_TYPE'] = 'sqlite'
-os.environ['SQLITE_DB_PATH'] = 'xts_allocator_test.db'
+# The test database comes from TEST_DB_PATH (test.xts gives each run its
+# own); SQLITE_DB_PATH from the shell is ignored, since run.sh exports the
+# development database there.
+TEST_DB = os.environ.get('TEST_DB_PATH') or 'xts_allocator_test.db'
+if os.path.basename(TEST_DB) == 'xts_allocator.db':
+    raise RuntimeError('TEST_DB_PATH names the development database')
+os.environ['SQLITE_DB_PATH'] = TEST_DB
 # A fresh demo password each run: none is kept in the code or the tests.
 os.environ['XTS_DEMO_PASSWORD'] = __import__('secrets').token_urlsafe(16)
 
@@ -39,7 +45,7 @@ from app import app as sanic_app  # noqa: E402
 from auth import generate_token, ROLE_ENGINEER, ROLE_ADMIN, ROLE_READONLY  # noqa: E402
 from rate_limiter import get_rate_limiter  # noqa: E402
 
-if not str(engine.url).endswith("xts_allocator_test.db"):
+if engine.url.get_backend_name() != "sqlite" or engine.url.database != TEST_DB:
     raise RuntimeError(f"Tests refuse to run against {engine.url}: not the test database")
 
 # Create all tables once at the start of the test session

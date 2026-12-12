@@ -23,6 +23,7 @@
 """The Alembic chain builds the models' schema from nothing, and its
 downgrades keep data; the tests never touch the development database."""
 
+import os
 from pathlib import Path
 
 import pytest
@@ -53,7 +54,8 @@ def _run(eng, action, revision):
 
 
 def test_tests_use_the_test_database():
-    assert str(engine.url).endswith("xts_allocator_test.db")
+    assert engine.url.database == os.environ["SQLITE_DB_PATH"]
+    assert os.path.basename(engine.url.database) != "xts_allocator.db"
 
 
 def test_upgrade_from_nothing_matches_the_models(scratch_engine):
