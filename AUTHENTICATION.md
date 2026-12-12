@@ -168,7 +168,7 @@ curl -X POST http://localhost:5000/login \
   -H "Content-Type: application/json" \
   -d '{
     "email": "engineer@example.com",
-    "password": "engineer123"
+    "password": "<your XTS_DEMO_PASSWORD>"
   }'
 ```
 
@@ -255,13 +255,19 @@ only in development and test modes.
 
 ### Development and test: demo users
 
-| Email | Password | Role |
-|-------|----------|------|
-| `admin@example.com` | `admin123` | `admin` |
-| `engineer@example.com` | `engineer123` | `engineer` |
-| `viewer@example.com` | `viewer123` | `readonly` |
+| Email | Role |
+|-------|------|
+| `admin@example.com` | `admin` |
+| `engineer@example.com` | `engineer` |
+| `viewer@example.com` | `readonly` |
 
-These exist only when `XTS_MODE` is `development` or `test`.
+These exist only when `XTS_MODE` is `development` or `test`, and only
+when you start the server with `XTS_DEMO_PASSWORD` set: all three use
+that password, so none is kept in the code. The tests make a fresh one
+each run.
+
+Without `JWT_SECRET_KEY`, development makes a random signing secret
+when the server starts, so tokens end when it restarts.
 
 ### Production: a users file
 
@@ -284,7 +290,7 @@ Make a hash with:
 python3 -c 'import auth, getpass; print(auth.hash_password(getpass.getpass()))'
 ```
 
-The server refuses to start in production with the default secret or
+The server refuses to start in production without `JWT_SECRET_KEY` or
 with no users in the file.
 
 ## Troubleshooting

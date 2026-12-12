@@ -1,4 +1,10 @@
-from models import SessionLocal, Device, Rack, AllocationHistory, TestExecution
+import os
+import sys
+
+# Run from anywhere: the project root holds models.py and config.py.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from models import SessionLocal, Device, Rack, AllocationHistory, TestExecution  # noqa: E402
 
 def populate_database():
     session = SessionLocal()

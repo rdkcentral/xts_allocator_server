@@ -4,10 +4,14 @@ Supports SQLite (development) and PostgreSQL (production).
 """
 
 import os
+import secrets
 from urllib.parse import quote_plus
 
 
-DEFAULT_JWT_SECRET = "xts-allocator-dev-secret-change-in-prod"
+# No signing secret lives in the code. Without JWT_SECRET_KEY each process
+# makes a random one (tokens end when it restarts); production refuses to
+# start without it (auth.check_startup_security).
+JWT_SECRET_FROM_ENV = bool(os.environ.get("JWT_SECRET_KEY"))
 
 
 def _selected_mode() -> str:
@@ -45,7 +49,7 @@ class Config:
     POSTGRES_DB = os.environ.get("POSTGRES_DB", "xts_allocator")
     
     # JWT configuration
-    JWT_SECRET_KEY = os.environ.get("JWT_SECRET_KEY", DEFAULT_JWT_SECRET)
+    JWT_SECRET_KEY = os.environ.get("JWT_SECRET_KEY") or secrets.token_hex(32)
     JWT_ALGORITHM = os.environ.get("JWT_ALGORITHM", "HS256")
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES = int(os.environ.get("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "480"))  # 8 hours
     JWT_REFRESH_TOKEN_EXPIRE_DAYS = int(os.environ.get("JWT_REFRESH_TOKEN_EXPIRE_DAYS", "30"))
@@ -120,8 +124,8 @@ class Config:
         issues = []
         
         # Check JWT secret in production
-        if not cls.DEBUG and cls.JWT_SECRET_KEY == DEFAULT_JWT_SECRET:
-            issues.append("WARNING: Using default JWT secret key in production!")
+        if not cls.DEBUG and not JWT_SECRET_FROM_ENV:
+            issues.append("WARNING: JWT_SECRET_KEY is not set; production will not start")
         
         # Check PostgreSQL password
         if cls.DB_TYPE == "postgresql" and not cls.POSTGRES_PASSWORD:

@@ -38,10 +38,13 @@ echo "━━━━━━━━━━━━━━━━━━━━━━━━�
 echo "1️⃣  AUTHENTICATION SYSTEM"
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 echo ""
+# The demo users share the password the server was started with.
+DEMO_PASSWORD="${XTS_DEMO_PASSWORD:?set XTS_DEMO_PASSWORD to the value the server was started with}"
+
 echo "🔐 Login as Engineer..."
 ENGINEER_RESPONSE=$(curl -s -X POST $BASE_URL/login \
   -H "Content-Type: application/json" \
-  -d '{"email":"engineer@example.com","password":"engineer123"}')
+  -d "$(jq -nc --arg p "$DEMO_PASSWORD" '{email:"engineer@example.com",password:$p}')")
 ENGINEER_TOKEN=$(echo $ENGINEER_RESPONSE | jq -r '.access_token')
 echo "✅ Engineer logged in"
 echo "   Token: ${ENGINEER_TOKEN:0:60}..."
@@ -51,7 +54,7 @@ echo ""
 echo "🔐 Login as Admin..."
 ADMIN_RESPONSE=$(curl -s -X POST $BASE_URL/login \
   -H "Content-Type: application/json" \
-  -d '{"email":"admin@example.com","password":"admin123"}')
+  -d "$(jq -nc --arg p "$DEMO_PASSWORD" '{email:"admin@example.com",password:$p}')")
 ADMIN_TOKEN=$(echo $ADMIN_RESPONSE | jq -r '.access_token')
 echo "✅ Admin logged in"
 echo "   Token: ${ADMIN_TOKEN:0:60}..."

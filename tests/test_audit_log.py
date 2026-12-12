@@ -22,13 +22,19 @@
 
 """Tests for audit logging system."""
 
+import os
+
 from models import SessionLocal, AuditLog
 from audit_log import (
+
     log_auth_attempt, log_unauthorized_access, log_device_allocation,
     log_device_deallocation, log_state_change, log_device_operation,
     log_test_execution, EVENT_AUTH_LOGIN, EVENT_AUTH_FAILURE,
     SEVERITY_INFO, SEVERITY_WARNING
 )
+
+DEMO_PASSWORD = os.environ["XTS_DEMO_PASSWORD"]  # set per run by conftest
+WRONG_PASSWORD = DEMO_PASSWORD + "-wrong"
 
 
 class TestAuditLogBasics:
@@ -41,7 +47,7 @@ class TestAuditLogBasics:
             audit = log_auth_attempt(
                 email="test@example.com",
                 success=True,
-                source_ip="192.168.1.100",
+                source_ip="192.0.2.100",
                 session=session
             )
             
@@ -49,7 +55,7 @@ class TestAuditLogBasics:
             assert audit.event_type == EVENT_AUTH_LOGIN
             assert audit.user_email == "test@example.com"
             assert audit.success == "true"
-            assert audit.source_ip == "192.168.1.100"
+            assert audit.source_ip == "192.0.2.100"
             assert audit.severity == SEVERITY_INFO
         finally:
             session.close()
@@ -373,7 +379,7 @@ class TestAuditLogIntegration:
             # Perform login
             _, response = test_client.post("/login", json={
                 "email": "admin@example.com",
-                "password": "admin123"
+                "password": DEMO_PASSWORD
             })
             assert response.status == 200
             
@@ -397,7 +403,7 @@ class TestAuditLogIntegration:
             # Attempt bad login
             _, response = test_client.post("/login", json={
                 "email": "admin@example.com",
-                "password": "wrongpassword"
+                "password": WRONG_PASSWORD
             })
             assert response.status == 401
             

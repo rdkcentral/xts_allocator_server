@@ -51,7 +51,7 @@ async def login(request):
     Request body:
         {
             "email": "user@example.com",
-            "password": "password123"
+            "password": "<password>"
         }
     
     Response:

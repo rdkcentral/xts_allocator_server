@@ -26,6 +26,8 @@ login throttling and exact passwords, email types, CORS from config,
 allocations ending cleanly, returns under a running test, and the
 allocation audit."""
 
+import os
+
 import pytest
 
 import config as config_module
@@ -33,6 +35,10 @@ from auth import generate_token, ROLE_ENGINEER
 from input_validation import ValidationError, validate_email
 from models import AllocationHistory, AuditLog, Device, SessionLocal
 from models import TestExecution as Execution
+
+DEMO_PASSWORD = os.environ["XTS_DEMO_PASSWORD"]  # set per run by conftest
+WRONG_PASSWORD = DEMO_PASSWORD + "-wrong"
+SPACED = f"  {DEMO_PASSWORD}  "
 
 
 def _headers(email, role=ROLE_ENGINEER):
@@ -77,7 +83,7 @@ class TestModeSelection:
 
 class TestLogin:
     def test_login_is_throttled_per_address(self, test_client):
-        statuses = [test_client.post("/login", json={"email": "admin@example.com", "password": "wrong-one"})[1].status
+        statuses = [test_client.post("/login", json={"email": "admin@example.com", "password": WRONG_PASSWORD})[1].status
                     for _ in range(11)]
         assert statuses[:10] == [401] * 10
         assert statuses[10] == 429
@@ -87,9 +93,9 @@ class TestLogin:
         monkeypatch.setattr("routes.auth_routes.authenticate_user",
                             lambda email, password: seen.setdefault("password", password) and None)
         from app import app
-        _, r = app.test_client.post("/login", json={"email": "admin@example.com", "password": "  spaced  "})
+        _, r = app.test_client.post("/login", json={"email": "admin@example.com", "password": SPACED})
         assert r.status == 401
-        assert seen["password"] == "  spaced  "
+        assert seen["password"] == SPACED
 
     @pytest.mark.parametrize("value", [123, ["user@example.com"], {"a": 1}])
     def test_non_string_email_is_a_validation_error(self, value):
@@ -97,7 +103,7 @@ class TestLogin:
             validate_email(value)
 
     def test_login_with_non_string_email_is_400(self, test_client):
-        _, r = test_client.post("/login", json={"email": 123, "password": "secret1"})
+        _, r = test_client.post("/login", json={"email": 123, "password": WRONG_PASSWORD})
         assert r.status == 400
 
 
@@ -174,3 +180,27 @@ def test_no_match_allocation_is_not_audited(test_client, sample_devices):
         assert session.query(AuditLog).count() == 0
     finally:
         session.close()
+
+
+def test_populate_database_runs_without_pythonpath(tmp_path):
+    """test/populate_database.py works when run directly, from any folder."""
+    import subprocess
+    import sys as _sys
+    from pathlib import Path as _Path
+    from alembic import command
+    from alembic.config import Config as _AlembicConfig
+    root = _Path(__file__).resolve().parent.parent
+    db = tmp_path / "seed.db"
+    cfg = _AlembicConfig(str(root / "alembic.ini"))
+    cfg.set_main_option("script_location", str(root / "migrations"))
+    from sqlalchemy import create_engine
+    eng = create_engine(f"sqlite:///{db}")
+    with eng.begin() as connection:
+        cfg.attributes["connection"] = connection
+        command.upgrade(cfg, "head")
+    eng.dispose()
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    env.update(XTS_MODE="development", DB_TYPE="sqlite", SQLITE_DB_PATH=str(db), SQL_ECHO="false")
+    result = subprocess.run([_sys.executable, str(root / "test" / "populate_database.py")],
+                            cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr[-500:]

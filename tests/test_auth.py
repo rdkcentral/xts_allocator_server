@@ -22,12 +22,18 @@
 
 """Tests for JWT authentication and authorization."""
 
+import os
+
 import pytest
 import jwt
 from auth import (
+
     generate_token, verify_token, authenticate_user,
     ROLE_ADMIN, ROLE_ENGINEER, ROLE_READONLY, SECRET_KEY, ALGORITHM
 )
+
+DEMO_PASSWORD = os.environ["XTS_DEMO_PASSWORD"]  # set per run by conftest
+WRONG_PASSWORD = DEMO_PASSWORD + "-wrong"
 
 
 class TestTokenGeneration:
@@ -100,7 +106,7 @@ class TestUserAuthentication:
     
     def test_authenticate_valid_user(self):
         """Test authenticating valid user."""
-        user = authenticate_user("engineer@example.com", "engineer123")
+        user = authenticate_user("engineer@example.com", DEMO_PASSWORD)
         assert user is not None
         assert user["email"] == "engineer@example.com"
         assert user["role"] == ROLE_ENGINEER
@@ -108,7 +114,7 @@ class TestUserAuthentication:
     
     def test_authenticate_admin(self):
         """Test authenticating admin user."""
-        user = authenticate_user("admin@example.com", "admin123")
+        user = authenticate_user("admin@example.com", DEMO_PASSWORD)
         assert user is not None
         assert user["role"] == ROLE_ADMIN
     
@@ -119,7 +125,7 @@ class TestUserAuthentication:
     
     def test_authenticate_invalid_password(self):
         """Test authenticating with invalid password."""
-        user = authenticate_user("engineer@example.com", "wrongpassword")
+        user = authenticate_user("engineer@example.com", WRONG_PASSWORD)
         assert user is None
 
 
@@ -132,7 +138,7 @@ class TestAuthRoutes:
             "/login",
             json={
                 "email": "engineer@example.com",
-                "password": "engineer123"
+                "password": DEMO_PASSWORD
             }
         )
         
@@ -151,7 +157,7 @@ class TestAuthRoutes:
             "/login",
             json={
                 "email": "engineer@example.com",
-                "password": "wrongpassword"
+                "password": WRONG_PASSWORD
             }
         )
         
@@ -165,7 +171,7 @@ class TestAuthRoutes:
         request, response = test_client.post(
             "/login",
             json={
-                "password": "engineer123"
+                "password": DEMO_PASSWORD
             }
         )
         
@@ -179,7 +185,7 @@ class TestAuthRoutes:
             "/login",
             json={
                 "email": "not-an-email",
-                "password": "password123"
+                "password": WRONG_PASSWORD
             }
         )
         
@@ -192,7 +198,7 @@ class TestAuthRoutes:
             "/login",
             json={
                 "email": "engineer@example.com",
-                "password": "engineer123"
+                "password": DEMO_PASSWORD
             }
         )
         refresh_token = login_response.json["refresh_token"]
@@ -215,7 +221,7 @@ class TestAuthRoutes:
             "/login",
             json={
                 "email": "engineer@example.com",
-                "password": "engineer123"
+                "password": DEMO_PASSWORD
             }
         )
         access_token = login_response.json["access_token"]
@@ -236,7 +242,7 @@ class TestAuthRoutes:
             "/login",
             json={
                 "email": "admin@example.com",
-                "password": "admin123"
+                "password": DEMO_PASSWORD
             }
         )
         access_token = login_response.json["access_token"]

@@ -47,7 +47,8 @@ def get_audit_log():
     return _audit_log
 
 # JWT configuration comes from config.py, so JWT_* settings apply.
-from config import Config, DEFAULT_JWT_SECRET
+import config as _config
+from config import Config
 
 SECRET_KEY = Config.JWT_SECRET_KEY
 ALGORITHM = Config.JWT_ALGORITHM
@@ -270,12 +271,13 @@ def is_engineer_or_admin(request) -> bool:
     return role in [ROLE_ENGINEER, ROLE_ADMIN]
 
 
-# Demo users exist only in development and test modes; production reads
-# hashed users from XTS_USERS_FILE (see AUTHENTICATION.md).
+# Demo users exist only in development and test modes, and only when
+# XTS_DEMO_PASSWORD is set: they share that one password, so none is kept
+# in the code. Production reads hashed users from XTS_USERS_FILE.
 DEMO_USERS = {
-    "admin@example.com": {"password": "admin123", "role": ROLE_ADMIN, "name": "Admin User"},
-    "engineer@example.com": {"password": "engineer123", "role": ROLE_ENGINEER, "name": "Test Engineer"},
-    "viewer@example.com": {"password": "viewer123", "role": ROLE_READONLY, "name": "Read-Only Viewer"},
+    "admin@example.com": {"role": ROLE_ADMIN, "name": "Admin User"},
+    "engineer@example.com": {"role": ROLE_ENGINEER, "name": "Test Engineer"},
+    "viewer@example.com": {"role": ROLE_READONLY, "name": "Read-Only Viewer"},
 }
 
 _PBKDF2_ITERATIONS = 600_000
@@ -300,9 +302,14 @@ def check_password(password: str, stored: str) -> bool:
     return hmac.compare_digest(candidate.hex(), digest)
 
 
+def demo_password() -> str:
+    """The shared demo password, from XTS_DEMO_PASSWORD; empty means none."""
+    return os.environ.get("XTS_DEMO_PASSWORD", "")
+
+
 def demo_users_enabled() -> bool:
-    """Demo users are only for development and test modes."""
-    return Config.MODE in ("development", "test")
+    """Demo users are only for development and test modes, with a password set."""
+    return Config.MODE in ("development", "test") and bool(demo_password())
 
 
 def load_users() -> dict:
@@ -324,8 +331,8 @@ def check_startup_security() -> list:
     if Config.MODE != "production":
         return []
     problems = []
-    if Config.JWT_SECRET_KEY == DEFAULT_JWT_SECRET:
-        problems.append("JWT_SECRET_KEY is the default; set a secret of your own")
+    if not _config.JWT_SECRET_FROM_ENV:
+        problems.append("JWT_SECRET_KEY is not set; set a secret of your own")
     if not load_users():
         problems.append("XTS_USERS_FILE names no users; production has no demo users")
     return problems
@@ -371,6 +378,6 @@ def authenticate_user(email: str, password: str) -> dict:
         return {"email": email, "role": stored["role"], "name": stored.get("name", email)}
     if demo_users_enabled():
         demo = DEMO_USERS.get(email)
-        if demo and hmac.compare_digest(demo["password"], password):
+        if demo and hmac.compare_digest(demo_password().encode(), password.encode()):
             return {"email": email, "role": demo["role"], "name": demo["name"]}
     return None

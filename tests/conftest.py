@@ -30,6 +30,8 @@ import os
 os.environ['XTS_MODE'] = 'test'
 os.environ['DB_TYPE'] = 'sqlite'
 os.environ['SQLITE_DB_PATH'] = 'xts_allocator_test.db'
+# A fresh demo password each run: none is kept in the code or the tests.
+os.environ['XTS_DEMO_PASSWORD'] = __import__('secrets').token_urlsafe(16)
 
 import pytest  # noqa: E402
 from models import Base, engine, SessionLocal, Device, Rack, Server, TestExecution, AllocationHistory, AuditLog  # noqa: E402

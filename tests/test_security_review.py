@@ -24,6 +24,8 @@
 demo users stay out of production, federation needs an admin, and the
 dashboard escapes what it shows."""
 
+import os
+
 import json
 import re
 from pathlib import Path
@@ -33,11 +35,15 @@ import pytest
 
 import auth
 from auth import generate_token, ROLE_ENGINEER, ROLE_ADMIN
-from config import Config, DEFAULT_JWT_SECRET
+import config as config_module
+from config import Config
 from models import Device
 from rate_limiter import client_ip, user_email_identifier
 from routes.federation_routes import url_problem
 from state_machine import DeviceState
+
+DEMO_PASSWORD = os.environ["XTS_DEMO_PASSWORD"]  # set per run by conftest
+WRONG_PASSWORD = DEMO_PASSWORD + "-wrong"
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -123,21 +129,21 @@ class TestUsers:
     def test_demo_users_refused_in_production(self, monkeypatch):
         monkeypatch.setattr(Config, "MODE", "production")
         monkeypatch.delenv("XTS_USERS_FILE", raising=False)
-        assert auth.authenticate_user("admin@example.com", "admin123") is None
+        assert auth.authenticate_user("admin@example.com", DEMO_PASSWORD) is None
 
     def test_users_file_with_hashed_passwords(self, monkeypatch, tmp_path):
         users = tmp_path / "users.json"
         users.write_text(json.dumps({"lead@example.com": {
-            "password_hash": auth.hash_password("s3cret", iterations=1000),
+            "password_hash": auth.hash_password(DEMO_PASSWORD, iterations=1000),
             "role": ROLE_ADMIN, "name": "Lead"}}))
         monkeypatch.setattr(Config, "MODE", "production")
         monkeypatch.setenv("XTS_USERS_FILE", str(users))
-        assert auth.authenticate_user("lead@example.com", "s3cret")["role"] == ROLE_ADMIN
-        assert auth.authenticate_user("lead@example.com", "wrong") is None
+        assert auth.authenticate_user("lead@example.com", DEMO_PASSWORD)["role"] == ROLE_ADMIN
+        assert auth.authenticate_user("lead@example.com", WRONG_PASSWORD) is None
 
-    def test_production_refuses_default_secret_and_no_users(self, monkeypatch):
+    def test_production_refuses_unset_secret_and_no_users(self, monkeypatch):
         monkeypatch.setattr(Config, "MODE", "production")
-        monkeypatch.setattr(Config, "JWT_SECRET_KEY", DEFAULT_JWT_SECRET)
+        monkeypatch.setattr(config_module, "JWT_SECRET_FROM_ENV", False)
         monkeypatch.delenv("XTS_USERS_FILE", raising=False)
         problems = auth.check_startup_security()
         assert any("JWT_SECRET_KEY" in p for p in problems)

@@ -38,6 +38,12 @@ fi
 
 DB_FILE="${SCRIPT_DIR}/${SQLITE_DB_PATH}"
 
+# Demo logins (development and test only) need a password you choose:
+# none is kept in the code.
+if [ "${XTS_MODE}" != "production" ] && [ -z "${XTS_DEMO_PASSWORD}" ]; then
+    echo "Note: demo logins are off; export XTS_DEMO_PASSWORD=<password> to use them."
+fi
+
 # Colors for output
 RED='\033[0;31m'
 GREEN='\033[0;32m'
