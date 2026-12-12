@@ -1,7 +1,8 @@
 from sanic import Blueprint
 from sanic.response import json
 from sqlalchemy import func, or_
-from models import SessionLocal, Device, Rack
+from models import SessionLocal, Device, Rack, AllocationHistory, TestExecution
+from state_machine import DeviceState
 from rate_limiter import rate_limit, user_email_identifier
 from audit_log import audited
 from auth import require_auth, get_user_from_request, ROLE_ENGINEER, ROLE_ADMIN
@@ -315,6 +316,15 @@ async def delete_slot(request):
         if not slot:
             return json({"error": "Slot not found"}, status=404)
 
+        # A held box is released first; a released box goes with its history
+        # (the audit log keeps the record of what happened to it).
+        if slot.owner_email or slot.state in (DeviceState.ALLOCATED.value, DeviceState.TESTING.value,
+                                              DeviceState.BUSY.value):
+            return json({"error": f"Slot {slot_id} is in use ({slot.state}); release it before deleting"},
+                        status=409)
+        session.query(TestExecution).filter(TestExecution.device_id == slot.id).delete(synchronize_session=False)
+        session.query(AllocationHistory).filter(AllocationHistory.device_id == slot.id).delete(
+            synchronize_session=False)
         session.delete(slot)
         session.commit()
         return json({"message": f"Slot {slot_id} deleted successfully"}, status=200)

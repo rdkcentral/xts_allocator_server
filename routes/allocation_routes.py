@@ -1,6 +1,7 @@
+import math
 from sanic import Blueprint
 from sanic.response import json
-from models import SessionLocal, Device, AllocationHistory, Rack
+from models import SessionLocal, Device, AllocationHistory, Rack, TestExecution
 from lifecycle import active_borrow, close_active_history, restore_borrowed, merge_reported_metrics, test_running
 from state_machine import DeviceState, transition_device, get_valid_transitions, is_valid_state
 from logging_config import get_logger
@@ -30,11 +31,13 @@ def parse_duration(duration_str):
             return int(duration_str[:-1])
         elif duration_str.endswith('h'):
             hours = float(duration_str[:-1])
+            if not math.isfinite(hours):
+                return None
             return int(hours * 60)
         else:
             # Assume minutes if no unit
             return int(duration_str)
-    except (ValueError, AttributeError):
+    except (ValueError, AttributeError, OverflowError):
         return None
 
 
@@ -419,8 +422,12 @@ async def borrow_slot(request):
 
         if slot.state == DeviceState.FREE.value:
             return json({"message": f"Slot {slot_id} is free; use allocate command instead"}, status=409)
-        if slot.state == DeviceState.TESTING.value:
-            return json({"message": f"Slot {slot_id} is actively testing and cannot be borrowed"}, status=409)
+        if slot.state != DeviceState.ALLOCATED.value:
+            return json({"message": f"Slot {slot_id} is {slot.state}; only an allocated slot can be borrowed"}, status=409)
+        running = session.query(TestExecution).filter(
+            TestExecution.device_id == slot.id, TestExecution.end_time.is_(None)).first()
+        if running:
+            return json({"message": f"Slot {slot_id} has a running test and cannot be borrowed"}, status=409)
         if not slot.owner_email:
             return json({"message": f"Slot {slot_id} has no current owner and cannot be borrowed"}, status=409)
         if slot.owner_email == user["email"]:
