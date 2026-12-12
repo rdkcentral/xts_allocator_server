@@ -84,7 +84,8 @@ async def login(request):
         
         # Authenticate user
         # Hashing is slow by design; keep it off the event loop.
-        user = await asyncio.to_thread(authenticate_user, email, password)
+        # run_in_executor, not asyncio.to_thread: the README supports Python 3.8.
+        user = await asyncio.get_running_loop().run_in_executor(None, authenticate_user, email, password)
         source_ip = get_client_ip(request)
         
         if not user:

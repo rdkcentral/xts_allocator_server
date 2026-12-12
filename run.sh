@@ -30,9 +30,12 @@ set -e  # Exit on error
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VENV_DIR="${SCRIPT_DIR}/venv"
 
-# Set database mode (development by default, unless already set)
+# Set database mode: XTS_MODE, else the legacy XTS_ENV, else development.
+# An explicit SQLITE_DB_PATH is never overwritten.
 if [ -z "${XTS_MODE}" ]; then
-    export XTS_MODE=development
+    export XTS_MODE="${XTS_ENV:-development}"
+fi
+if [ "${XTS_MODE}" = "development" ] && [ -z "${SQLITE_DB_PATH}" ]; then
     export SQLITE_DB_PATH=xts_allocator.db
 fi
 

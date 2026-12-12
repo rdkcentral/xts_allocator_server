@@ -11,7 +11,7 @@ from urllib.parse import quote_plus
 # No signing secret lives in the code. Without JWT_SECRET_KEY each process
 # makes a random one (tokens end when it restarts); production refuses to
 # start without it (auth.check_startup_security).
-JWT_SECRET_FROM_ENV = bool(os.environ.get("JWT_SECRET_KEY"))
+JWT_SECRET_FROM_ENV = bool(os.environ.get("JWT_SECRET_KEY", "").strip())  # blank counts as unset
 
 
 def _selected_mode() -> str:
@@ -49,7 +49,7 @@ class Config:
     POSTGRES_DB = os.environ.get("POSTGRES_DB", "xts_allocator")
     
     # JWT configuration
-    JWT_SECRET_KEY = os.environ.get("JWT_SECRET_KEY") or secrets.token_hex(32)
+    JWT_SECRET_KEY = os.environ["JWT_SECRET_KEY"] if JWT_SECRET_FROM_ENV else secrets.token_hex(32)
     JWT_ALGORITHM = os.environ.get("JWT_ALGORITHM", "HS256")
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES = int(os.environ.get("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "480"))  # 8 hours
     JWT_REFRESH_TOKEN_EXPIRE_DAYS = int(os.environ.get("JWT_REFRESH_TOKEN_EXPIRE_DAYS", "30"))

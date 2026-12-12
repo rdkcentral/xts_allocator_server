@@ -29,7 +29,7 @@
 #   - No external file dependencies - everything self-contained
 #
 # Quick Start:
-#   1. Register server: xts alias add allocator http://server:5000/xts_allocator.xts
+#   1. Register server: xts alias add allocator http://server:5000/allocator.xts
 #   2. List devices:    xts allocator list
 #   3. Allocate:        xts allocator alloc_by_id you@example.com 5 2h
 #   4. Release:         xts allocator release you@example.com 5
@@ -216,7 +216,7 @@ tutorial:
     echo "==============================================="
     echo ""
     echo "\033[1m1) Connect to server alias\033[0m"
-    echo "   xts alias add allocator ${SERVER}/xts_allocator.xts"
+    echo "   xts alias add allocator ${SERVER}/allocator.xts"
     echo ""
     echo "\033[1m2) Register local user profile (interactive)\033[0m"
     echo "   xts allocator register"
