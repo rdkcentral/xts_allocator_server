@@ -22,6 +22,8 @@ platform).
   - **`platform`** (string, optional): The platform type to allocate a slot from.  
   - **`tags`** (list of strings, optional): Tags to filter the slot.
 
+- **`config`** (string, optional): One of the slot's [named configurations](#setup-file). Its default when left out. `/allocate_permanent` takes it too.
+
 **Response:**
 
 - **Success (200):**
@@ -153,6 +155,7 @@ Adds a new slot in the database.
 - **`state`** (string, optional, default: "free"): The state of the slot
   ("free" or "allocated").
 - **`owner_email`** (string, optional): The email of the owner (if allocated).
+- **`device_config`** (object or string, optional): The [device configuration](#device-configuration).
 
 **Response:**
 
@@ -200,6 +203,7 @@ specified fields will be updated.
 - **`state`** (string, optional, default: "free"): The new state of the
   slot ("free" or "allocated").
 - **`owner_email`** (string, optional): The updated owner email (if allocated).
+- **`device_config`** (object or string, optional): The [device configuration](#device-configuration). `null` clears it, and the reply holds what was kept.
 
 **Response:**
 
@@ -234,6 +238,89 @@ specified fields will be updated.
       "message": "Database error message."
   }
   ```
+
+### Device configuration
+
+What a client needs to know of the box beyond its address, kept with its slot. It is one of:
+
+- a mapping, as JSON or as YAML text, of at most 64 KiB and without YAML aliases;
+- the `http` or `https` address of a file that holds one. The server never fetches it: the client does.
+
+```yaml
+soc_vendor: example
+test:
+  streams:
+    - name: News in HLS
+      address: https://streams.example.com/news/main.m3u8
+```
+
+| Where | What it holds, while the slot is held |
+| --- | --- |
+| The reply of `/allocate_slot`, `/allocate_permanent` and `/borrow_slot` | `device_config` |
+| `/export/raft_config` | `allocations[].device.device_config` |
+| `/export/python_raft_config` | `device_config.devices[].device_config` |
+| `/export/python_raft_device_profile` | `deviceConfig.devices.<cpe>.device_config`; a mapping is also laid over `legacyDeviceConfig.<cpe>`, key by key |
+
+It is `null` when the slot has none, and in an export when nobody holds the slot. The slot lists never show it. The exports need no login, so it must hold no password.
+
+`xts allocator set_device_config <slot_id> <YAML file | address | --clear>` sets it.
+
+### Setup file
+
+One YAML file names the stream servers, the configurations, and the boxes that use them.
+
+```yaml
+streamers:
+  lab-a:
+    address: https://streams-a.example.com/
+    streams:
+      - {name: News in HLS, path: news/main.m3u8}
+  holder:
+    address: http://localhost:8080/   # the computer of whoever has the box
+    streams:
+      - {name: My build in HLS, path: build/main.m3u8}
+
+configs:
+  playback:
+    streamers: [lab-a]
+  soak:
+    streamers: [lab-a]
+    device_config: {soc_vendor: example}
+
+boxes:
+  rack-1/slot-1: {platform: reference-a, configs: [playback, soak], default: playback}
+  desk/vm-1: {streamers: [holder]}
+```
+
+- **What a box is given:** its configuration, then the streams of that configuration's servers and of its own, in `device_config.test.streams`. Its own `device_config` is laid over the named one. Two streams of one name are told apart by their server: `News (lab-b)`.
+- **The file is the whole setup.** A server or configuration it leaves out is removed, and a box it leaves out loses its configurations and streams. No box is deleted, and a field left out of a box keeps its value.
+- **A box not on the server** is added when it has a `platform`. Without one the file is refused, as the name may be a slip.
+- **A box may also have** `description`, `tags`, `make`, `model`, `host_ipv4`, `control_uris`, `external_equipment` and `device_config`.
+- **A file with a fault** changes nothing, and the reply names every fault.
+- **A `localhost` address** is given out as it is. The client that took the box passes those streams on to it.
+- **No passwords:** the streams of a held box are in the exports, which need no login.
+
+| To | Use |
+| --- | --- |
+| See what a file would change | `xts allocator setup_load <file>`, or `POST /setup` with `{"setup": "<YAML>", "apply": false}` |
+| Load it | the same with `--yes`, or `"apply": true` |
+| Save the setup the server has | `xts allocator setup_show > <file>`, or `GET /setup` |
+| Start the server on one | `./run.sh start <file>`, or `XTS_SETUP_FILE=<file>` |
+| Allocate with a configuration | `xts allocator alloc <box> 2h soak`, or `config` in the allocation |
+
+The dashboard, at `/dashboard`, sets up the same stream servers once an admin signs in. These are its routes:
+
+| Route | For | Does |
+| --- | --- | --- |
+| `GET /stream_servers` | Any login | Lists them, with the boxes and configurations that use each |
+| `POST /stream_servers` | Admin | Adds one: `name`, `address`, `streams`, and `boxes` as slot ids |
+| `PUT /stream_servers/<id>`, `DELETE /stream_servers/<id>` | Admin | Changes or removes one, for every box that uses it |
+| `POST /set_streamers` | Admin | Chooses a box's own: `slot_id`, `streamers` |
+| `POST /test_stream_server` | Admin | Tests an `address` and its `streams`, saved or not |
+
+A test fetches each playlist or manifest from the allocator, then a part of the stream. It shows that the allocator reaches them, not that the box does. A server on the computer of whoever has the box is tested by the page, from the computer it is open on.
+
+`/setup` needs an admin. A server started on a file loads it at every start, over what was changed since, and does not start if it has a fault.
 
 ---
 

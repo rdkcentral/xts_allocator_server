@@ -1,12 +1,13 @@
 from sanic import Blueprint
 from sanic.response import json
 from sqlalchemy import func, or_
-from models import SessionLocal, Device, Rack, AllocationHistory, TestExecution
+from models import SessionLocal, BoxConfig, Device, Rack, AllocationHistory, TestExecution
 from state_machine import DeviceState
 from rate_limiter import rate_limit, user_email_identifier
 from audit_log import audited
 from auth import require_auth, get_user_from_request, ROLE_ENGINEER, ROLE_ADMIN
-from input_validation import validate_string, ValidationError
+from box_setup import config_in_use, no_room_for_streams
+from input_validation import validate_device_config, validate_string, ValidationError
 
 from routes.utils import build_target_id, normalize_tags
 
@@ -45,6 +46,21 @@ def normalize_external_equipment(raw_equipment):
     return normalized
 
 
+def _streamers_of_configs(session):
+    return {name: streamers or [] for name, streamers in session.query(BoxConfig.name, BoxConfig.streamers)}
+
+
+def _setup_of(slot, in_configs):
+    """The names of what a slot is set up with; never an address, as the lists need no login."""
+    name = config_in_use(slot)
+    return {
+        "configs": slot.configs or [],
+        "config": name,
+        "streamers": list(dict.fromkeys(in_configs.get(name, []) + (slot.streamers or []))),
+        "own_streamers": slot.streamers or [],
+    }
+
+
 @device_routes.get("/list_slots")
 @rate_limit(max_requests=60, window_seconds=60)
 async def list_slots(request):
@@ -52,6 +68,7 @@ async def list_slots(request):
     session = SessionLocal()
     try:
         slots = session.query(Device).all()
+        in_configs = _streamers_of_configs(session)
         slots_list = [
             {
                 "slot_id": slot.id,
@@ -74,6 +91,7 @@ async def list_slots(request):
                 "model": slot.model,
                 "external_equipment": slot.external_equipment or [],
                 "slot_contents": slot.external_equipment or [],
+                **_setup_of(slot, in_configs),
             }
             for slot in slots
         ]
@@ -146,6 +164,7 @@ async def list_slots_filters(request):
                 )
             ]
 
+        in_configs = _streamers_of_configs(session)
         matching_slots = [
             {
                 "slot_id": slot.id,
@@ -161,7 +180,8 @@ async def list_slots_filters(request):
                 "owner_email": slot.owner_email,
                 "allocation_expiry": slot.allocation_expiry.isoformat() if slot.allocation_expiry else None,
                 "external_equipment": slot.external_equipment or [],
-                "slot_contents": slot.external_equipment or []
+                "slot_contents": slot.external_equipment or [],
+                **_setup_of(slot, in_configs)
             }
             for slot in devices
         ]
@@ -197,6 +217,8 @@ def update_slot_fields(slot, data, session):
         slot.host_ipv4 = data["host_ipv4"]
     if "control_uris" in data:
         slot.control_uris = data["control_uris"]
+    if "device_config" in data:
+        slot.device_config = data["device_config"]
     if "external_equipment" in data:
         slot.external_equipment = normalize_external_equipment(data["external_equipment"])
     if "slot_contents" in data and "external_equipment" not in data:
@@ -219,6 +241,7 @@ async def add_slot(request):
         try:
             data["rackName"] = _coerce_str(data["rackName"], "rackName")
             data["slotName"] = _coerce_str(data["slotName"], "slotName")
+            data["device_config"] = validate_device_config(data.get("device_config"))
         except ValidationError as e:
             return json({"error": str(e)}, status=400)
 
@@ -250,6 +273,7 @@ async def add_slot(request):
             model=data.get("model"),
             host_ipv4=data.get("host_ipv4"),
             control_uris=data.get("control_uris"),
+            device_config=data["device_config"],
             external_equipment=normalize_external_equipment(
                 data.get("external_equipment", data.get("slot_contents"))
             )
@@ -287,10 +311,21 @@ async def update_slot_info(request):
         if not slot:
             return json({"error": "Slot not found"}, status=404)
 
+        reply = {"message": "Slot updated successfully"}
+        if "device_config" in data:
+            try:
+                data["device_config"] = validate_device_config(data["device_config"])
+                why = (slot.streamers or slot.configs) and no_room_for_streams(data["device_config"])
+                if why:
+                    raise ValidationError(f"The box has stream servers or configurations, and {why}")
+            except ValidationError as e:
+                return json({"error": str(e)}, status=400)
+            reply["device_config"] = data["device_config"]
+
         update_slot_fields(slot, data, session)
         session.commit()
         
-        return json({"message": "Slot updated successfully"}, status=200)
+        return json(reply, status=200)
 
     except Exception as e:
         session.rollback()

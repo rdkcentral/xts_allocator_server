@@ -26,6 +26,7 @@ from models import SessionLocal, Device, Rack
 import yaml
 from datetime import datetime, timezone
 
+from box_setup import given_config, laid_over
 from routes.utils import build_target_id
 
 export_routes = Blueprint("export_routes")
@@ -63,7 +64,13 @@ def _get_allocated_devices(session, request):
     return query.all()
 
 
-def _build_platform_profiles(devices, request):
+def _held_config(session, device):
+    """The device configuration of a slot someone holds. The exports need no
+    login, so a free slot's is not given out."""
+    return given_config(session, device) if device.owner_email else None
+
+
+def _build_platform_profiles(session, devices, request):
     """Build platform-centric deviceConfig profiles for python_raft."""
     default_target_directory = request.args.get("target_directory", "/opt/VTS/")
     default_prompt = request.args.get("prompt", "")
@@ -98,7 +105,8 @@ def _build_platform_profiles(devices, request):
             "device_id": device.id,
             "target_id": build_target_id(device),
             "rack": device.rack.name if device.rack else None,
-            "slot": device.slot_name
+            "slot": device.slot_name,
+            "device_config": _held_config(session, device)
         }
 
         # Backward compatible per-device section for consumers expecting older shape.
@@ -113,6 +121,9 @@ def _build_platform_profiles(devices, request):
                 "streams_download_url": request.args.get("streams_download_url", default_streams_url)
             }
         }
+        config = _held_config(session, device)
+        if isinstance(config, dict):
+            legacy_device_config[cpe_key] = laid_over(legacy_device_config[cpe_key], config)
 
     return {
         "schema_version": "2.0",
@@ -294,7 +305,8 @@ async def export_raft_config(request):
                         "host_ipv6": device.host_ipv6
                     },
                     "control_uris": device.control_uris or {},
-                    "external_equipment": device.external_equipment or []
+                    "external_equipment": device.external_equipment or [],
+                    "device_config": _held_config(session, device)
                 },
                 "rack": {
                     "id": device.rack_id,
@@ -403,6 +415,7 @@ async def export_python_raft_config(request):
                 },
                 "control": device.control_uris or {},
                 "external_equipment": device.external_equipment or [],
+                "device_config": _held_config(session, device),
                 "firmware": device.firmware,
                 "tags": device.tags.split(",") if device.tags else [],
                 "allocation": {
@@ -452,7 +465,7 @@ async def export_python_raft_device_profile(request):
                 "error": "No allocated devices found matching criteria"
             }, status=404)
 
-        profile = _build_platform_profiles(devices, request)
+        profile = _build_platform_profiles(session, devices, request)
         yaml_output = yaml.dump(profile, default_flow_style=False, sort_keys=False)
         return text(yaml_output, content_type="application/x-yaml")
 

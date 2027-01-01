@@ -60,6 +60,7 @@ def generate_openapi_spec() -> Dict[str, Any]:
             {"name": "Allocations", "description": "Device allocation and deallocation"},
             {"name": "Devices", "description": "Device management"},
             {"name": "Racks", "description": "Rack management"},
+            {"name": "Setup", "description": "Stream servers, configurations and the boxes that use them"},
             {"name": "Tests", "description": "Test execution tracking"},
             {"name": "Export", "description": "Configuration export for XTS"},
             {"name": "Federation", "description": "Multi-server federation"},
@@ -208,6 +209,51 @@ def generate_openapi_spec() -> Dict[str, Any]:
     }
     
     # Test endpoints
+    admin_only = {"401": {"description": "No login"}, "403": {"description": "Not an admin"}}
+    spec["paths"]["/setup"] = {
+        "get": {
+            "tags": ["Setup"], "summary": "The setup the server has, as a YAML file",
+            "security": [{"bearerAuth": []}],
+            "responses": {"200": {"description": "The file", "content": {"application/yaml": {}}}, **admin_only}
+        },
+        "post": {
+            "tags": ["Setup"], "summary": "Load a setup file, or say what it would change",
+            "security": [{"bearerAuth": []}],
+            "requestBody": {"required": True, "content": {"application/json": {"schema": {
+                "type": "object", "required": ["setup"],
+                "properties": {"setup": {"oneOf": [{"type": "string"}, {"type": "object"}]},
+                               "apply": {"type": "boolean", "default": False}}}}}},
+            "responses": {"200": {"description": "What it changed, or would change"},
+                          "400": {"description": "Every fault in the file; nothing was changed"}, **admin_only}
+        }
+    }
+
+    login_only = {"401": {"description": "No login"}}
+    server = {"type": "object", "properties": {
+        "name": {"type": "string", "maxLength": 100}, "address": {"type": "string", "format": "uri"},
+        "streams": {"type": "array", "items": {"type": "object", "required": ["name", "path"], "properties": {
+            "name": {"type": "string"}, "path": {"type": "string"}}}},
+        "boxes": {"type": "array", "items": {"type": "integer"}, "description": "Slot ids"}}}
+    choice = {"type": "object", "properties": {
+        "slot_id": {"type": "integer"}, "streamers": {"type": "array", "items": {"type": "string"}}}}
+
+    def setup_route(summary, schema=None, by_id=False, replies=admin_only):
+        route = {"tags": ["Setup"], "summary": summary, "security": [{"bearerAuth": []}],
+                 "responses": {"200": {"description": "Done"}, **replies}}
+        if schema:
+            route["requestBody"] = {"required": True, "content": {"application/json": {"schema": schema}}}
+        if by_id:
+            route["parameters"] = [{"name": "server_id", "in": "path", "required": True, "schema": {"type": "integer"}}]
+        return route
+
+    spec["paths"]["/stream_servers"] = {
+        "get": setup_route("List the stream servers", replies=login_only), "post": setup_route("Add a stream server", server)}
+    spec["paths"]["/stream_servers/{server_id}"] = {
+        "put": setup_route("Change a stream server", server, by_id=True),
+        "delete": setup_route("Remove a stream server", by_id=True)}
+    spec["paths"]["/set_streamers"] = {"post": setup_route("Choose the stream servers of a box", choice)}
+    spec["paths"]["/test_stream_server"] = {"post": setup_route("Test the streams of a server", server)}
+
     spec["paths"]["/start_test"] = {
         "post": {
             "tags": ["Tests"],
@@ -546,6 +592,10 @@ def generate_openapi_spec() -> Dict[str, Any]:
                     "serial_number": {"type": "string", "maxLength": 100},
                     "host_mac": {"type": "string", "maxLength": 17},
                     "host_ipv4": {"type": "string", "maxLength": 15},
+                    "device_config": {
+                        "description": "Device configuration: a mapping, YAML text of one, or its http(s) address",
+                        "oneOf": [{"type": "object"}, {"type": "string", "maxLength": 65536}]
+                    },
                     "tags": {"type": "array", "items": {"type": "string"}}
                 }
             },
